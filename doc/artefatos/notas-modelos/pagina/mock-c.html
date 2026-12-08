@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MIA · Notas dos modelos · opção C</title>
+<style>html,body{margin:0;background:transparent}</style>
+</head><body>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Alfa+Slab+One&family=Manrope:wght@500;700;800&display=swap');
+.mia{background:#f6e0db;border-radius:16px;padding:20px;font-family:Manrope,system-ui,sans-serif;color:#000;font-size:13px}
+.mt{font-family:'Alfa Slab One',serif;font-size:24px;color:#000}
+.card{background:#fff;border:2px solid #000;border-radius:16px;padding:12px 14px;margin-top:12px}
+.pill{display:inline-block;border:2px solid #000;border-radius:999px;padding:1px 9px;font-size:12px;font-weight:700;color:#000;white-space:nowrap}
+.pick{display:grid;grid-template-columns:repeat(auto-fit,minmax(92px,1fr));gap:8px}
+.pk{all:unset;cursor:pointer;text-align:center;border:2px solid transparent;border-radius:14px;padding:6px 2px}
+.pk[aria-pressed=true]{border-color:#000;background:#fff}
+.big{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-top:10px}
+.st{border:2px solid #000;border-radius:12px;padding:8px 10px}
+</style>
+<div class="mia">
+  <div class="mt">Modelos &amp; Motor</div>
+  <div class="pick" id="p" style="margin-top:10px"></div>
+  <div class="card" id="d"></div>
+</div>
+<script>
+const R=[{n:'Small',e:'w',mb:466,pe:4,v:9.5,st:'ok'},{n:'Medium',e:'w',mb:1500,pe:5.5,v:8},{n:'Large v3 Turbo',e:'w',mb:1600,pe:7,v:9,st:'sel'},
+{n:'Large v3',e:'w',mb:3100,err:3.37,v:7},{n:'Cohere Nano',e:'c',mb:481,err:3.55,v:10,vm:1,t:'0,3 s'},{n:'Cohere Transcribe 2',e:'c',mb:2207,err:2.57,v:9,vm:1,t:'0,7 s'}];
+const M=R.map(m=>{const p=m.err?10*2.57/m.err:m.pe,l=10*466/m.mb;return{...m,p,l,g:.6*p+.2*m.v+.2*l,pE:!m.err,vE:!m.vm}});
+const B=n=>n>=8?'#6ed311':n>=6?'#ace2df':n>=4?'#e7db4c':'#ef724f';
+const F=n=>(Math.round(n*10)/10).toFixed(1).replace('.',',').replace(',0','');
+const fmt=mb=>mb>=1000?(mb/1000).toFixed(1).replace('.',',')+' GB':mb+' MB';
+const ring=(n,est,s)=>`<svg width="${s}" height="${s}" viewBox="0 0 56 56"><circle cx="28" cy="28" r="22" fill="none" stroke="#efd2ca" stroke-width="7"/><circle cx="28" cy="28" r="22" fill="none" stroke="${B(n)}" stroke-width="7" stroke-dasharray="${(n/10*138.2).toFixed(1)} 138.2" transform="rotate(-90 28 28)"/><circle cx="28" cy="28" r="25.5" fill="none" stroke="#000" stroke-width="1.5"/><circle cx="28" cy="28" r="18.5" fill="none" stroke="#000" stroke-width="1.5"/><text x="28" y="33" text-anchor="middle" font-family="Manrope" font-weight="800" font-size="14" fill="#000">${est?'≈':''}${F(n)}</text></svg>`;
+let sel=2;
+function draw(){
+  document.getElementById('p').innerHTML=M.map((m,i)=>`<button class="pk" data-i="${i}" aria-pressed="${i===sel}">${ring(m.g,m.pE||m.vE,52)}<div style="font-size:11px;font-weight:800;line-height:1.3;margin-top:2px">${m.n}</div></button>`).join('');
+  const m=M[sel];
+  const box=(k,n,est,why)=>`<div class="st" style="background:${B(n)}"><div style="font-size:11px;font-weight:700">${k}</div><div style="font-family:'Alfa Slab One',serif;font-size:26px;line-height:1.2">${est?'≈':''}${F(n)}</div><div style="font-size:11px">${why}</div></div>`;
+  document.getElementById('d').innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+    <div style="display:flex;gap:12px;align-items:center">${ring(m.g,m.pE||m.vE,64)}<div><div style="font-size:11px;font-weight:700;color:#5b4f4a">Nota geral</div><div style="font-family:'Alfa Slab One',serif;font-size:20px">${m.n}</div></div></div>
+    ${m.st==='sel'?'<span class="pill" style="background:#6ed311">✓ Em uso</span>':`<button class="pill" style="cursor:pointer;background:#fff;font-family:Manrope">${m.st==='ok'?'Usar':'Baixar · '+fmt(m.mb)}</button>`}</div>
+  <div class="big">${box('Precisão',m.p,m.pE,m.err?`erra ${String(m.err).replace('.',',')} a cada 100 palavras`:'ainda não medida')}${box('Velocidade',m.v,m.vE,m.t?`frase de 14 s em ${m.t}`:'ainda não medida')}${box('Leveza',m.l,false,`download de ${fmt(m.mb)}`)}</div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><span class="pill" style="background:${m.e==='w'?'#84bfff':'#e69dff'}">${m.e==='w'?'Whisper':'Cohere'}</span><span class="pill">${m.e==='w'?'99':'14'} idiomas</span><span class="pill">dicionário ${m.e==='w'?'✓':'só depois'}</span></div>`;
+  document.querySelectorAll('.pk').forEach(b=>b.onclick=()=>{sel=+b.dataset.i;draw()});
+}
+draw();
+</script>
+<script>(function(){var id='c';function post(){try{parent.postMessage({mock:id,h:document.documentElement.scrollHeight},'*')}catch(e){}}try{new ResizeObserver(post).observe(document.body)}catch(e){}addEventListener('load',post);post()})()</script>
+</body></html>

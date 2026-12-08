@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MIA · Notas dos modelos · opção D</title>
+<style>html,body{margin:0;background:transparent}</style>
+</head><body>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Alfa+Slab+One&family=Manrope:wght@500;700;800&display=swap');
+.mia{background:#f6e0db;border-radius:16px;padding:20px;font-family:Manrope,system-ui,sans-serif;color:#000;font-size:13px}
+.mt{font-family:'Alfa Slab One',serif;font-size:24px;color:#000}
+.it{background:#fff;border:2px solid #000;border-radius:16px;padding:10px 12px;margin-top:8px;display:grid;grid-template-columns:minmax(0,1fr) auto 62px;gap:12px;align-items:center}
+.sq{display:inline-flex;flex-direction:column;align-items:center;justify-content:center;width:50px;height:42px;border:2px solid #000;border-radius:10px;font-weight:800;font-size:14px;color:#000;line-height:1.1}
+.sq small{font-size:10px;font-weight:700}
+.gr{display:flex;align-items:center;justify-content:center;width:58px;height:58px;border:2px solid #000;border-radius:50%;font-family:'Alfa Slab One',serif;font-size:19px;color:#000}
+</style>
+<style>@media(max-width:540px){.it{grid-template-columns:minmax(0,1fr) 58px}.it>div:nth-child(2){grid-column:1/-1;order:1}.sq{width:46px}}</style>
+<div class="mia">
+  <div class="mt">Modelos &amp; Motor</div>
+  <div id="g" style="margin-top:6px"></div>
+  <div id="lg" style="display:flex;gap:12px;flex-wrap:wrap;font-size:11px;color:#5b4f4a;margin-top:10px"></div>
+</div>
+<script>
+const R=[{n:'Small',e:'w',mb:466,pe:4,v:9.5,st:'ok'},{n:'Medium',e:'w',mb:1500,pe:5.5,v:8},{n:'Large v3 Turbo',e:'w',mb:1600,pe:7,v:9,st:'sel'},
+{n:'Large v3',e:'w',mb:3100,err:3.37,v:7},{n:'Cohere Nano',e:'c',mb:481,err:3.55,v:10,vm:1},{n:'Cohere Transcribe 2',e:'c',mb:2207,err:2.57,v:9,vm:1}];
+const M=R.map(m=>{const p=m.err?10*2.57/m.err:m.pe,l=10*466/m.mb;return{...m,p,l,g:.6*p+.2*m.v+.2*l,pE:!m.err,vE:!m.vm}});
+const B=n=>n>=8?'#6ed311':n>=6?'#ace2df':n>=4?'#e7db4c':'#ef724f';
+const F=n=>(Math.round(n*10)/10).toFixed(1).replace('.',',').replace(',0','');
+const fmt=mb=>mb>=1000?(mb/1000).toFixed(1).replace('.',',')+' GB':mb+' MB';
+const sq=(k,n,est)=>`<span class="sq" style="background:${B(n)}">${est?'≈':''}${F(n)}<small>${k}</small></span>`;
+document.getElementById('g').innerHTML=M.map(m=>`<div class="it" style="${m.st==='sel'?'background:#eaf7e4;border-color:#4caf50':''}">
+  <div style="min-width:0"><div style="font-weight:800;font-size:15px">${m.st==='sel'?'<span style="color:#1a7f4b">✓</span> ':''}${m.n}</div>
+  <div style="font-size:12px;color:#5b4f4a">${m.e==='w'?'Whisper':'Cohere'} · ${fmt(m.mb)} · ${m.e==='w'?'99':'14'} idiomas · dicionário ${m.e==='w'?'✓':'só depois'}</div>
+  <div style="margin-top:6px">${m.st==='sel'?'<span style="font-size:12px;font-weight:700;color:#1a7f4b">Em uso</span>':`<button style="all:unset;cursor:pointer;font-size:12px;font-weight:800;border-bottom:2px solid #000">${m.st==='ok'?'Usar':'Baixar'}</button>`}</div></div>
+  <div style="display:flex;gap:6px">${sq('precisão',m.p,m.pE)}${sq('velocid.',m.v,m.vE)}${sq('leveza',m.l,false)}</div>
+  <div class="gr" style="background:${B(m.g)}" title="Nota geral">${m.pE||m.vE?'≈':''}${F(m.g)}</div></div>`).join('');
+document.getElementById('lg').innerHTML=[['8 a 10',8],['6 a 8',6],['4 a 6',4],['abaixo de 4',0]].map(([t,n])=>`<span><span style="display:inline-block;width:10px;height:10px;border:1.5px solid #000;border-radius:3px;background:${B(n)};vertical-align:-1px"></span> ${t}</span>`).join('')+'<span>círculo = nota geral · ≈ = estimada</span>';
+</script>
+<script>(function(){var id='d';function post(){try{parent.postMessage({mock:id,h:document.documentElement.scrollHeight},'*')}catch(e){}}try{new ResizeObserver(post).observe(document.body)}catch(e){}addEventListener('load',post);post()})()</script>
+</body></html>

@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MIA · Notas dos modelos · opção B</title>
+<style>html,body{margin:0;background:transparent}</style>
+</head><body>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Alfa+Slab+One&family=Manrope:wght@500;700;800&display=swap');
+.mia{background:#f6e0db;border-radius:16px;padding:20px;font-family:Manrope,system-ui,sans-serif;color:#000;font-size:13px}
+.mt{font-family:'Alfa Slab One',serif;font-size:24px;color:#000}
+.card{background:#fff;border:2px solid #000;border-radius:16px;padding:6px 10px;margin-top:12px}
+table{width:100%;border-collapse:separate;border-spacing:0 4px;table-layout:fixed}
+th{text-align:center;padding:0}th:first-child{text-align:left}
+th button{all:unset;cursor:pointer;font:700 11px Manrope,sans-serif;color:#5b4f4a;padding:6px 2px}
+td{padding:7px 4px;text-align:center;font-weight:800;color:#000}
+td.hm{border:1.5px solid #000;border-radius:8px}
+td:first-child{text-align:left}
+</style>
+<style>.sh{display:none}@media(max-width:540px){th button{font-size:10px}td{font-size:12px;padding:6px 2px}.lg{display:none}.sh{display:inline}}</style>
+<div class="mia">
+  <div class="mt">Modelos &amp; Motor</div>
+  <div class="card"><table><colgroup><col style="width:30%"><col style="width:12%"><col style="width:12%"><col style="width:12%"><col style="width:12%"><col style="width:10%"><col style="width:12%"></colgroup>
+    <thead><tr id="h"></tr></thead><tbody id="b"></tbody></table></div>
+  <div id="lg" style="display:flex;gap:12px;flex-wrap:wrap;font-size:11px;color:#5b4f4a;margin-top:10px"></div>
+</div>
+<script>
+const R=[{n:'Small',e:'w',mb:466,pe:4,v:9.5,st:'ok'},{n:'Medium',e:'w',mb:1500,pe:5.5,v:8},{n:'Large v3 Turbo',e:'w',mb:1600,pe:7,v:9,st:'sel'},
+{n:'Large v3',e:'w',mb:3100,err:3.37,v:7},{n:'Cohere Nano',e:'c',mb:481,err:3.55,v:10,vm:1},{n:'Cohere Transcribe 2',e:'c',mb:2207,err:2.57,v:9,vm:1}];
+const M=R.map(m=>{const p=m.err?10*2.57/m.err:m.pe,l=10*466/m.mb;return{...m,p,l,g:.6*p+.2*m.v+.2*l,lang:m.e==='w'?99:14,dic:m.e==='w'?1:0,pE:!m.err,vE:!m.vm}});
+const B=n=>n>=8?'#6ed311':n>=6?'#ace2df':n>=4?'#e7db4c':'#ef724f';
+const F=n=>(Math.round(n*10)/10).toFixed(1).replace('.',',').replace(',0','');
+const C=[{k:'n',t:'Modelo',d:'asc'},{k:'g',t:'Geral',d:'desc'},{k:'p',t:'Precisão',s:'Prec.',d:'desc'},{k:'v',t:'Velocidade',s:'Veloc.',d:'desc'},{k:'l',t:'Leveza',s:'Lev.',d:'desc'},{k:'lang',t:'Idiomas',s:'Idiom.',d:'desc'},{k:'dic',t:'Dicionário',s:'Dic.',d:'desc'}];
+const DEF={k:'g',dir:'desc'};let S={...DEF},step=0;
+try{const s=JSON.parse(localStorage.getItem('mia-notas-sort'));if(s&&s.S){S=s.S;step=s.step}}catch(e){}
+const cell=(n,est)=>`<td class="hm" style="background:${B(n)}">${est?'≈':''}${F(n)}</td>`;
+function draw(){
+  document.getElementById('h').innerHTML=C.map(c=>{const a=S.k===c.k;return `<th aria-sort="${a?(S.dir==='asc'?'ascending':'descending'):'none'}"><button data-k="${c.k}"><span class="lg">${c.t}</span><span class="sh">${c.s||c.t}</span> <span style="color:${a?'#000':'#c9b3ac'}">${a?(S.dir==='asc'?'▲':'▼'):'↕'}</span></button></th>`}).join('');
+  const r=[...M].sort((a,b)=>{const x=a[S.k],y=b[S.k],c=typeof x==='string'?x.localeCompare(y):x-y;return S.dir==='asc'?c:-c});
+  document.getElementById('b').innerHTML=r.map(m=>`<tr><td><span style="display:inline-block;width:9px;height:9px;border-radius:50%;border:1.5px solid #000;background:${m.e==='w'?'#84bfff':'#e69dff'};margin-right:6px"></span>${m.n}${m.st==='sel'?' <span style="font-size:11px;color:#1a7f4b">✓ em uso</span>':''}</td>
+    ${cell(m.g,m.pE||m.vE)}${cell(m.p,m.pE)}${cell(m.v,m.vE)}${cell(m.l,false)}<td>${m.lang}</td><td>${m.dic?'✓':'<span style="color:#5b4f4a;font-weight:500">depois</span>'}</td></tr>`).join('');
+  document.querySelectorAll('th button').forEach(b=>b.onclick=()=>{const c=C.find(c=>c.k===b.dataset.k);
+    if(S.k!==c.k){S={k:c.k,dir:c.d};step=1}else if(step===1){S={k:c.k,dir:c.d==='asc'?'desc':'asc'};step=2}else{S={...DEF};step=0}
+    try{localStorage.setItem('mia-notas-sort',JSON.stringify({S,step}))}catch(e){}draw()});
+}
+draw();
+document.getElementById('lg').innerHTML=[['8 a 10',8],['6 a 8',6],['4 a 6',4],['abaixo de 4',0]].map(([t,n])=>`<span><span style="display:inline-block;width:10px;height:10px;border:1.5px solid #000;border-radius:3px;background:${B(n)};vertical-align:-1px"></span> ${t}</span>`).join('')+'<span>≈ = estimada · toque no título para ordenar</span>';
+</script>
+<script>(function(){var id='b';function post(){try{parent.postMessage({mock:id,h:document.documentElement.scrollHeight},'*')}catch(e){}}try{new ResizeObserver(post).observe(document.body)}catch(e){}addEventListener('load',post);post()})()</script>
+</body></html>

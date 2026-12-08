@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MIA · Notas dos modelos · opção A</title>
+<style>html,body{margin:0;background:transparent}</style>
+</head><body>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Alfa+Slab+One&family=Manrope:wght@500;700;800&display=swap');
+.mia{background:#f6e0db;border-radius:16px;padding:20px;font-family:Manrope,system-ui,sans-serif;color:#000;font-size:13px}
+.mt{font-family:'Alfa Slab One',serif;font-size:24px;color:#000}
+.card{background:#fff;border:2px solid #000;border-radius:16px;padding:4px 14px;margin-top:12px}
+.pill{display:inline-block;border:2px solid #000;border-radius:999px;padding:1px 9px;font-size:12px;font-weight:700;color:#000;white-space:nowrap}
+.row{display:grid;grid-template-columns:56px minmax(0,1fr) 190px 84px;gap:12px;align-items:center;padding:10px 0;border-top:1.5px solid #e3c9c1}
+.row:first-child{border-top:none}
+.nb{display:grid;grid-template-columns:62px 1fr 30px;gap:6px;align-items:center;font-size:11px;color:#5b4f4a;font-weight:700;line-height:1.7}
+.tr{height:8px;border:1.5px solid #000;border-radius:4px;overflow:hidden;background:#fff}
+</style>
+<style>@media(max-width:540px){.row{grid-template-columns:56px minmax(0,1fr) auto}.row>div:nth-child(3){grid-column:1/-1;order:1}}</style>
+<div class="mia">
+  <div class="mt">Modelos &amp; Motor</div>
+  <div class="card" id="g"></div>
+  <div id="lg" style="display:flex;gap:12px;flex-wrap:wrap;font-size:11px;color:#5b4f4a;margin-top:10px"></div>
+</div>
+<script>
+const R=[{n:'Small',e:'w',mb:466,pe:4,v:9.5,st:'ok'},{n:'Medium',e:'w',mb:1500,pe:5.5,v:8,st:'get'},{n:'Large v3 Turbo',e:'w',mb:1600,pe:7,v:9,st:'sel'},
+{n:'Large v3',e:'w',mb:3100,err:3.37,v:7,st:'get'},{n:'Cohere Nano',e:'c',mb:481,err:3.55,v:10,vm:1,st:'get'},{n:'Cohere Transcribe 2',e:'c',mb:2207,err:2.57,v:9,vm:1,st:'get'}];
+const M=R.map(m=>{const p=m.err?10*2.57/m.err:m.pe,l=10*466/m.mb;return{...m,p,l,g:.6*p+.2*m.v+.2*l,pE:!m.err,vE:!m.vm}});
+const B=n=>n>=8?'#6ed311':n>=6?'#ace2df':n>=4?'#e7db4c':'#ef724f';
+const F=n=>(Math.round(n*10)/10).toFixed(1).replace('.',',').replace(',0','');
+const fmt=mb=>mb>=1000?(mb/1000).toFixed(1).replace('.',',')+' GB':mb+' MB';
+const ring=(n,est)=>`<svg width="56" height="56" viewBox="0 0 56 56"><circle cx="28" cy="28" r="22" fill="none" stroke="#efd2ca" stroke-width="7"/><circle cx="28" cy="28" r="22" fill="none" stroke="${B(n)}" stroke-width="7" stroke-dasharray="${(n/10*138.2).toFixed(1)} 138.2" transform="rotate(-90 28 28)"/><circle cx="28" cy="28" r="25.5" fill="none" stroke="#000" stroke-width="1.5"/><circle cx="28" cy="28" r="18.5" fill="none" stroke="#000" stroke-width="1.5"/><text x="28" y="33" text-anchor="middle" font-family="Manrope" font-weight="800" font-size="14" fill="#000">${est?'≈':''}${F(n)}</text></svg>`;
+const bar=(k,n,est)=>`<div class="nb"><span>${k}</span><div class="tr"><div style="height:100%;width:${n*10}%;background:${B(n)}"></div></div><span style="color:#000;font-weight:800;text-align:right">${est?'≈':''}${F(n)}</span></div>`;
+const btn=s=>s==='sel'?'<span class="pill" style="background:#6ed311">✓ Em uso</span>':s==='ok'?'<button class="pill" style="background:#fff;cursor:pointer;font-family:Manrope">Usar</button>':'<button class="pill" style="background:#fff;cursor:pointer;font-family:Manrope">↓ Baixar</button>';
+document.getElementById('g').innerHTML=M.map(m=>`<div class="row">${ring(m.g,m.pE||m.vE)}
+  <div style="min-width:0"><div style="font-weight:800;font-size:15px">${m.n}</div><div style="font-size:12px;color:#5b4f4a">${m.e==='w'?'Whisper':'Cohere'} · ${fmt(m.mb)} · ${m.e==='w'?'99':'14'} idiomas · dicionário ${m.e==='w'?'✓':'só depois'}</div></div>
+  <div>${bar('Precisão',m.p,m.pE)}${bar('Velocidade',m.v,m.vE)}${bar('Leveza',m.l,false)}</div><div style="text-align:right">${btn(m.st)}</div></div>`).join('');
+document.getElementById('lg').innerHTML=[['8 a 10',8],['6 a 8',6],['4 a 6',4],['abaixo de 4',0]].map(([t,n])=>`<span><span style="display:inline-block;width:10px;height:10px;border:1.5px solid #000;border-radius:3px;background:${B(n)};vertical-align:-1px"></span> ${t}</span>`).join('')+'<span>≈ = nota estimada</span>';
+</script>
+<script>(function(){var id='a';function post(){try{parent.postMessage({mock:id,h:document.documentElement.scrollHeight},'*')}catch(e){}}try{new ResizeObserver(post).observe(document.body)}catch(e){}addEventListener('load',post);post()})()</script>
+</body></html>
