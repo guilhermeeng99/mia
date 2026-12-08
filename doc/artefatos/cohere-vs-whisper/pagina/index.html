@@ -1,0 +1,916 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>MIA · Cohere × Whisper</title>
+<meta name="claude:search" content="Comparativo de modelos de voz para texto em português: o Whisper Large v3, o melhor que o app de ditado MIA usa hoje, contra o novo Cohere Transcribe 2 e o Transcribe 2 Nano. Mostra destaques com anéis de nota, ranking em barras, erros a cada 100 palavras, cartões por modelo, tabela ordenável, tabela de recursos com marcas de sim e não e um gráfico de tamanho do download por precisão.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="color-scheme" content="light dark">
+<script>try { var t = localStorage.getItem("ms-insights-theme"); if (t === "light" || t === "dark") document.documentElement.setAttribute("data-theme", t); } catch (e) {}</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap">
+<style>
+/* Casca dos artefatos (visual da Magic Sort Central), sempre compacta.
+   Comparativo de modelos de voz para texto em português: o Whisper que o MIA usa contra o Cohere Transcribe 2.
+   Notas sempre visíveis em anéis e barras pintadas pela faixa; "preço" aqui é o tamanho do download. */
+:root {
+  --bg: #f6f7fb; --surface: #ffffff; --sunken: #eef1f7; --fg: #151a26; --muted: #5a6579; --line: #dfe3ec;
+  --accent: #4560e8; --accent-soft: #e8ecff;
+  --good: #13795b; --good-soft: #e0f4ec; --warn: #a35f00; --warn-soft: #fff1d6; --bad: #c93a40; --bad-soft: #fdeceb; --info: #2f6bd6; --info-soft: #e6efff;
+  --liquid-1: #e5484d; --liquid-2: #f5a524; --liquid-3: #30a46c; --liquid-4: #3e63dd;
+  --f1: var(--good); --f2: color-mix(in srgb, var(--good) 55%, var(--warn)); --f3: var(--warn); --f4: var(--bad);
+  --b-cohere: #d4562e; --b-openai: #2f62d9;
+  --shadow: 0 1px 2px rgba(20, 26, 40, .06), 0 8px 24px rgba(20, 26, 40, .06);
+  --font-display: "Space Grotesk", "Inter", system-ui, sans-serif;
+  --font-body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f1218; --surface: #171c27; --sunken: #1e2432; --fg: #e8ebf2; --muted: #a2abbb; --line: #2a3242;
+    --accent: #8aa0ff; --accent-soft: #232c4d; --good: #59d2a3; --good-soft: #16332b; --warn: #f2b152; --warn-soft: #352a14;
+    --bad: #ff8a8f; --bad-soft: #3a1f23; --info: #8db4ff; --info-soft: #1d2a46;
+    --b-cohere: #ff8a5c; --b-openai: #7ea2ff;
+    --shadow: 0 1px 2px rgba(0, 0, 0, .4), 0 8px 24px rgba(0, 0, 0, .35); color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0f1218; --surface: #171c27; --sunken: #1e2432; --fg: #e8ebf2; --muted: #a2abbb; --line: #2a3242;
+  --accent: #8aa0ff; --accent-soft: #232c4d; --good: #59d2a3; --good-soft: #16332b; --warn: #f2b152; --warn-soft: #352a14;
+  --bad: #ff8a8f; --bad-soft: #3a1f23; --info: #8db4ff; --info-soft: #1d2a46;
+  --b-cohere: #ff8a5c; --b-openai: #7ea2ff;
+  --shadow: 0 1px 2px rgba(0, 0, 0, .4), 0 8px 24px rgba(0, 0, 0, .35); color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { overflow-x: clip; }
+html.lock { overflow: hidden; }
+[hidden] { display: none !important; }
+html { scroll-padding-top: calc(var(--barh, 56px) + 12px); }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.5 var(--font-body);
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 0 64px; }
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 25; background: var(--bg); }
+a { color: var(--accent); }
+button { font-family: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+/* Barra do topo */
+.bar { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 20; margin: 0 calc(50% - 50vw); padding: 8px max(16px, env(safe-area-inset-right, 0px)) 8px max(16px, env(safe-area-inset-left, 0px));
+  background: color-mix(in srgb, var(--bg) 93%, transparent); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); border-bottom: 1px solid var(--line); }
+.bar .in { display: flex; align-items: center; gap: 12px; }
+.brand { display: flex; align-items: center; gap: 9px; flex: none; text-decoration: none; color: inherit; }
+.brand b { font: 700 15px var(--font-display); white-space: nowrap; }
+.cup { width: 15px; height: 22px; border: 2px solid var(--fg); border-top: 0; border-radius: 0 0 6px 6px; overflow: hidden; display: grid; grid-template-rows: repeat(4, 1fr); flex: none; padding: 1px; gap: 1px; }
+.cup i { display: block; border-radius: 2px; }
+.cup i:nth-child(1) { background: var(--liquid-1); } .cup i:nth-child(2) { background: var(--liquid-2); }
+.cup i:nth-child(3) { background: var(--liquid-3); } .cup i:nth-child(4) { background: var(--liquid-4); }
+.tabs { display: flex; flex-wrap: wrap; gap: 2px 4px; flex: 1 1 auto; min-width: 0; }
+.tabs::-webkit-scrollbar { display: none; }
+.tab { font: 500 14px var(--font-body); color: var(--muted); border-radius: 999px; padding: 7px 13px; white-space: nowrap; text-decoration: none; }
+.tab:hover { background: var(--sunken); color: var(--fg); }
+.tab[aria-selected="true"] { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.right { display: flex; align-items: center; gap: 8px; flex: none; }
+@media (max-width: 759px) {
+  .bar .in { flex-wrap: wrap; row-gap: 6px; }
+  .right { margin-left: auto; }
+  .tabs { order: 3; flex: 1 1 100%; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+}
+
+/* Página */
+main { max-width: 1180px; margin: 0 auto; }
+.doc { padding-top: 26px; }
+.doc h1, .doc h2, .doc h3 { font-family: var(--font-display); letter-spacing: -.01em; text-wrap: balance; }
+.doc h1 { font-size: clamp(26px, 4.4vw, 36px); line-height: 1.1; font-weight: 700; margin: 6px 0 16px; }
+.doc h2 { font-size: 19px; line-height: 1.2; font-weight: 700; margin: 0; }
+.eyebrow { font: 600 12px var(--font-body); text-transform: uppercase; letter-spacing: .09em; color: var(--muted); margin: 0; }
+.cap { font-size: 12.5px; color: var(--muted); margin: 8px 0 0; }
+.sec { margin-top: 28px; display: grid; gap: 10px; }
+.sec-h { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
+.topo { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 8px 16px; margin-bottom: 16px; }
+.topo h1 { margin-bottom: 0; }
+
+.btn { font: 600 13px var(--font-body); color: var(--fg); background: var(--surface); border: 1px solid var(--line); border-radius: 999px; padding: 5px 12px; cursor: pointer; }
+.btn:hover { border-color: var(--accent); }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; background: var(--surface); flex-wrap: wrap; }
+.seg button { font: 500 13px var(--font-body); color: var(--muted); background: none; border: 0; padding: 5px 12px; cursor: pointer; }
+.seg button:hover { color: var(--fg); }
+.seg button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+@media (max-width: 759px) { .tema-seg button { padding: 4px 8px; font-size: 12px; } }
+.chip { display: inline-flex; align-items: center; font: 700 11.5px/1.5 var(--font-body); padding: 2px 9px; border-radius: 999px; white-space: nowrap; letter-spacing: .02em;
+  background: color-mix(in srgb, var(--c, var(--muted)) 15%, var(--surface)); color: var(--c, var(--muted)); }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12.5px; color: var(--muted); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; flex: none; }
+
+/* Avisos */
+.notes { display: grid; gap: 8px; }
+.note { display: flex; gap: 10px; align-items: flex-start; font-size: 13.5px; background: var(--warn-soft); border-radius: 10px; padding: 9px 12px; }
+.note b { color: var(--warn); font: 700 13px var(--font-display); flex: none; }
+
+/* Anel de nota */
+.ring { position: relative; flex: none; width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center;
+  background: conic-gradient(var(--c) calc(var(--p) * 1%), var(--sunken) 0); }
+.ring::before { content: ""; position: absolute; inset: 6px; border-radius: 50%; background: var(--surface); }
+.ring b { position: relative; font: 700 17px/1 var(--font-display); font-variant-numeric: tabular-nums; color: var(--fg); }
+.ring.lg { width: 68px; height: 68px; }
+.ring.lg::before { inset: 7px; }
+.ring.lg b { font-size: 21px; }
+
+/* Trilho de barra */
+.tr { display: block; height: 12px; background: var(--sunken); border-radius: 6px; overflow: hidden; min-width: 0; }
+.tr u { display: block; height: 100%; border-radius: 6px; text-decoration: none; }
+
+/* Destaques */
+.picks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+@media (max-width: 859px) { .picks { grid-template-columns: minmax(0, 1fr); } }
+.pk { display: flex; flex-direction: column; gap: 10px; text-align: left; font: inherit; color: inherit; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; cursor: pointer; box-shadow: var(--shadow); min-width: 0; }
+.pk:hover { border-color: var(--accent); }
+.pk-l { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: space-between; font: 600 11.5px var(--font-body); text-transform: uppercase; letter-spacing: .07em; color: var(--muted); }
+.pk-c { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.pk-t { display: grid; gap: 1px; min-width: 0; }
+.pk-t b { font: 700 16px/1.25 var(--font-display); overflow-wrap: anywhere; }
+.pk-p { font-size: 14px; font-variant-numeric: tabular-nums; }
+.pk-s { font-size: 12.5px; color: var(--muted); }
+
+/* Ranking */
+.rank { list-style: none; margin: 0; padding: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; box-shadow: var(--shadow); }
+.rank li + li { border-top: 1px solid var(--line); }
+.rk { display: grid; grid-template-columns: 30px minmax(170px, 290px) minmax(0, 1fr) 84px; gap: 6px 14px; align-items: center; width: 100%; padding: 9px 14px; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.rk:hover { background: color-mix(in srgb, var(--sunken) 60%, transparent); }
+.rk .pos { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+.rk .nm { display: grid; min-width: 0; }
+.rk .nm b { font-weight: 600; font-size: 14.5px; overflow-wrap: anywhere; }
+.rk .nm i { font-style: normal; color: var(--muted); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.rk .val { text-align: right; font: 700 17px var(--font-display); font-variant-numeric: tabular-nums; white-space: nowrap; }
+@media (max-width: 599px) {
+  .rk { grid-template-columns: 24px minmax(0, 1fr) auto; }
+  .rk .pos { grid-row: 1; grid-column: 1; }
+  .rk .nm { grid-row: 1; grid-column: 2; }
+  .rk .val { grid-row: 1; grid-column: 3; }
+  .rk .tr { grid-row: 2; grid-column: 2 / 4; }
+}
+
+/* Erros a cada 100 palavras */
+.errs { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 12px 16px; box-shadow: var(--shadow); display: grid; gap: 14px; }
+.eg { display: grid; gap: 6px; }
+.eg h3 { font: 700 14px var(--font-display); margin: 0; }
+.er { display: grid; grid-template-columns: 150px minmax(0, 1fr) 44px; gap: 10px; align-items: center; font-size: 13px; }
+.er .tr { height: 14px; }
+.er b { text-align: right; font: 700 15px var(--font-display); font-variant-numeric: tabular-nums; }
+@media (max-width: 479px) { .er { grid-template-columns: 96px minmax(0, 1fr) 40px; } }
+
+/* Cartões dos modelos */
+.mcs { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr)); gap: 14px; }
+.mc { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 12px; min-width: 0; box-shadow: var(--shadow); }
+.mc.in-dr { border: 0; box-shadow: none; padding: 0; }
+.mc-h { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.mc-id { display: grid; gap: 2px; min-width: 0; }
+.mc-br { font: 600 11.5px var(--font-body); text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+.mc h3 { font: 700 18px/1.25 var(--font-display); margin: 0; overflow-wrap: anywhere; }
+.mc-pos { font-size: 12.5px; color: var(--muted); }
+.mc-sc { display: grid; justify-items: center; gap: 3px; flex: none; }
+.mc-sc small { font-size: 11px; color: var(--muted); }
+.mc-preco { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.mc-preco b { font: 700 22px/1.1 var(--font-display); font-variant-numeric: tabular-nums; }
+.mc-loja { margin: -8px 0 0; font-size: 12.5px; color: var(--muted); }
+.mc-base { display: flex; flex-wrap: wrap; gap: 6px; }
+.bf { font: 600 12px/1.4 var(--font-body); padding: 3px 9px; border-radius: 999px; border: 1px dashed var(--line); color: var(--muted); }
+.bf.on { background: var(--good-soft); color: var(--good); border: 1px solid transparent; }
+.subs { display: grid; gap: 6px; }
+.sb { display: grid; grid-template-columns: 128px minmax(0, 1fr) 30px; gap: 8px; align-items: center; font-size: 12.5px; color: var(--muted); }
+.sb .tr { height: 8px; }
+.sb b { color: var(--fg); text-align: right; font-variant-numeric: tabular-nums; }
+.sb.forte { border-top: 1px solid var(--line); padding-top: 7px; margin-top: 1px; }
+.sb.forte span:first-child { color: var(--fg); font-weight: 600; }
+.sb.forte b { font: 700 14px var(--font-display); }
+.mc-pts { margin: 0; padding-left: 18px; font-size: 13px; color: var(--muted); display: grid; gap: 2px; }
+.lk { display: flex; gap: 8px; align-items: center; justify-content: space-between; font: 600 13.5px var(--font-body); color: var(--fg); background: var(--sunken); border-radius: 10px; padding: 8px 12px; text-decoration: none; }
+.lk:hover { outline: 1px solid var(--accent); }
+
+/* Tabelas */
+.tbl-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); box-shadow: var(--shadow); }
+table { border-collapse: collapse; width: 100%; min-width: 820px; font-size: 13.5px; }
+th, td { text-align: left; vertical-align: middle; padding: 8px 12px; border-bottom: 1px solid var(--line); }
+th { font: 700 11px var(--font-body); color: var(--muted); text-transform: uppercase; letter-spacing: .06em; background: var(--sunken); white-space: nowrap; }
+tr:last-child td { border-bottom: 0; }
+th.so { padding: 0; }
+.sorth { display: flex; align-items: center; gap: 6px; width: 100%; min-height: 36px; padding: 8px 12px; background: none; border: 0; font: inherit; color: inherit; text-transform: inherit; letter-spacing: inherit; text-align: left; white-space: nowrap; cursor: pointer; }
+th.n .sorth { justify-content: flex-end; }
+.sorth:hover { color: var(--fg); }
+.sorth .si { font-size: 10px; opacity: .45; }
+th[aria-sort] .sorth { color: var(--accent); }
+th[aria-sort] .sorth .si { opacity: 1; }
+.stk1 { position: sticky; left: 0; z-index: 1; background: var(--surface); box-shadow: 1px 0 0 var(--line); }
+th.stk1 { background: var(--sunken); }
+td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+td.hm { font-weight: 700; background: color-mix(in srgb, var(--c) 17%, var(--surface)); }
+tr[data-m] { cursor: pointer; }
+tr[data-m]:hover td:not(.hm) { background: color-mix(in srgb, var(--sunken) 60%, var(--surface)); }
+.rn { font: 600 14px var(--font-body); color: var(--fg); background: none; border: 0; padding: 0; cursor: pointer; text-align: left; white-space: nowrap; }
+table.ft { min-width: 900px; }
+tr.grp th { text-align: center; font-size: 10.5px; padding: 7px 8px 5px; border-bottom: 0; }
+tr.grp th:not(:empty) { color: var(--fg); }
+th.ckh { width: 92px; min-width: 92px; }
+th.ckh .sorth { white-space: normal; justify-content: center; text-align: center; line-height: 1.25; min-height: 46px; padding: 6px; text-transform: none; letter-spacing: 0; font-size: 12px; font-weight: 600; }
+.gs { border-left: 1px solid var(--line); }
+td.ck { text-align: center; padding: 6px 8px; }
+.ok { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--good-soft); color: var(--good); font: 700 14px/1 var(--font-body); }
+.no { color: var(--muted); opacity: .45; font-weight: 600; }
+.cntw { display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; }
+.cntw .tr { width: 36px; height: 6px; }
+.cntw b { font: 700 15px var(--font-display); }
+.cntw small { color: var(--muted); font-size: 11.5px; font-weight: 500; }
+
+/* Gráfico */
+.chart { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 12px 16px; box-shadow: var(--shadow); display: grid; gap: 6px; }
+.chart svg { display: block; width: 100%; height: auto; }
+.chart svg text { fill: var(--muted); font: 11px var(--font-body); }
+.chart svg text.lbl { fill: var(--fg); font-weight: 600; }
+.chart svg .pt { cursor: pointer; }
+.chart svg .pt:hover circle:not(.hit) { stroke: var(--fg); stroke-width: 2.5; }
+.chart svg .pt:focus-visible { outline: none; }
+.chart svg .pt:focus-visible circle:not(.hit) { stroke: var(--fg); stroke-width: 3; }
+.legend i.zn { width: 14px; height: 12px; border-radius: 3px; }
+.legend i.ln { width: 20px; height: 0; border-radius: 0; border-top: 3px dotted var(--fg); }
+.legend i.dt { border-radius: 50%; }
+.legend.gl { color: var(--fg); font-size: 13px; }
+.tip { position: fixed; pointer-events: none; z-index: 70; background: var(--fg); color: var(--bg); font-size: 12.5px; line-height: 1.45; padding: 6px 10px; border-radius: 8px; max-width: 280px; box-shadow: 0 4px 14px rgba(0, 0, 0, .2); opacity: 0; white-space: pre-line; }
+
+/* Como calculamos */
+.como { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr)); gap: 14px; align-items: start; }
+.cc { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; box-shadow: var(--shadow); display: grid; gap: 12px; min-width: 0; }
+.cc h3 { font: 700 16px var(--font-display); margin: 0; }
+.cc p { margin: 0; font-size: 13.5px; color: var(--muted); }
+.wbar { display: flex; height: 24px; border-radius: 7px; overflow: hidden; gap: 2px; }
+.wbar i { display: block; min-width: 4px; }
+.exb { display: grid; gap: 6px; }
+.exb .lh { display: flex; justify-content: space-between; gap: 8px; font-size: 12.5px; color: var(--muted); }
+.exb .lh b { color: var(--fg); font: 700 14px var(--font-display); }
+.exb .wbar { height: 16px; background: var(--sunken); }
+.fx { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; font-size: 13.5px; }
+.fx .tok { background: var(--sunken); border-radius: 8px; padding: 4px 10px; font-weight: 600; }
+.fx .tok.acc { background: var(--accent-soft); color: var(--accent); }
+.fx .op { color: var(--muted); font-weight: 700; }
+details.fe { margin-top: 18px; }
+details.fe > summary { cursor: pointer; font: 600 14px var(--font-body); color: var(--muted); padding: 8px 0; }
+details.fe ul { margin: 4px 0 12px; padding-left: 20px; font-size: 13.5px; color: var(--muted); display: grid; gap: 4px; max-width: 80ch; }
+
+/* Gaveta */
+#veil { position: fixed; inset: 0; z-index: 40; background: rgba(8, 10, 16, .55); }
+#drawer { position: fixed; top: 0; right: 0; bottom: 0; z-index: 45; width: min(460px, 100vw); background: var(--surface); border-left: 1px solid var(--line); box-shadow: -8px 0 32px rgba(0, 0, 0, .25); display: flex; flex-direction: column; padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); padding-right: env(safe-area-inset-right, 0px); animation: dr-in .18s ease-out; }
+@keyframes dr-in { from { transform: translateX(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+#drawer .dh { display: flex; justify-content: flex-end; padding: 10px 14px 0; flex: none; }
+#drawer .db { overflow-y: auto; padding: 4px 18px 28px; flex: 1 1 auto; }
+#drawer h2 { font: 700 21px/1.25 var(--font-display); margin: 8px 0 12px; outline: none; }
+dl.termos { margin: 0; }
+dl.termos dt { font: 700 14px var(--font-display); margin: 14px 0 2px; }
+dl.termos dd { margin: 0; color: var(--muted); font-size: 14px; }
+@media (max-width: 639px) {
+  #drawer { top: auto; left: 0; width: 100vw; height: 88vh; border-left: 0; border-top: 1px solid var(--line); border-radius: 16px 16px 0 0; padding-left: env(safe-area-inset-left, 0px); animation-name: dr-up; }
+  @keyframes dr-up { from { transform: translateY(32px); opacity: 0; } to { transform: none; opacity: 1; } }
+}
+</style>
+</head>
+<body>
+<header class="bar" id="bar">
+  <div class="in">
+    <a class="brand" href="#ranking" aria-label="MIA · Cohere × Whisper, início">
+      <span class="cup" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+      <b>MIA · Cohere × Whisper</b>
+    </a>
+    <nav class="tabs" id="tabs" role="tablist" aria-label="Seções"></nav>
+    <div class="right">
+      <button class="btn" type="button" data-termos>Termos</button>
+      <div class="seg tema-seg" id="tema" role="group" aria-label="Tema"><button type="button" data-tema="system" aria-pressed="false">Sistema</button><button type="button" data-tema="light" aria-pressed="false">Claro</button><button type="button" data-tema="dark" aria-pressed="false">Escuro</button></div>
+    </div>
+  </div>
+</header>
+<main id="main">
+
+<section class="view" id="view-ranking" data-tab="Ranking" hidden>
+<div class="doc">
+  <p class="eyebrow" id="rk-eyebrow"></p>
+  <h1>Qual erra menos em português</h1>
+  <div class="picks" id="picks"></div>
+  <div class="sec">
+    <div class="sec-h"><h2>Ranking</h2><div data-ordem-slot></div></div>
+    <div class="legend" id="rk-legenda"></div>
+    <ul class="rank" id="rank"></ul>
+  </div>
+  <div class="sec">
+    <h2>Erros a cada 100 palavras</h2>
+    <div class="errs" id="errs"></div>
+    <p class="cap">Menor é melhor. Os dois testes são em português, com fala lida. A Cohere rodou os três modelos do mesmo jeito.</p>
+  </div>
+  <div class="sec">
+    <h2>Para trocar no MIA</h2>
+    <div class="notes" id="avisos"></div>
+  </div>
+</div>
+</section>
+
+<section class="view" id="view-modelos" data-tab="Modelos" hidden>
+<div class="doc">
+  <div class="topo">
+    <div><p class="eyebrow">Ficha de cada modelo</p><h1>Modelos</h1></div>
+    <div data-ordem-slot></div>
+  </div>
+  <div class="mcs" id="cards"></div>
+</div>
+</section>
+
+<section class="view" id="view-tabela" data-tab="Tabela" hidden>
+<div class="doc">
+  <p class="eyebrow">Todas as notas lado a lado</p>
+  <h1>Tabela</h1>
+  <div class="legend" id="tb-legenda"></div>
+  <div class="tbl-wrap" style="margin-top:10px"><table id="tab"></table></div>
+  <p class="cap">Toque no título da coluna para ordenar. Toque no modelo para ver a ficha.</p>
+</div>
+</section>
+
+<section class="view" id="view-recursos" data-tab="Recursos" hidden>
+<div class="doc">
+  <p class="eyebrow">O que cada modelo faz</p>
+  <h1>Recursos</h1>
+  <div class="tbl-wrap"><table id="ftab" class="ft"></table></div>
+  <p class="cap">✓ = a fonte cita ou o MIA já faz. Traço = não tem ou a fonte não diz. Toque no título da coluna para ordenar.</p>
+</div>
+</section>
+
+<section class="view" id="view-grafico" data-tab="Gráfico" hidden>
+<div class="doc">
+  <p class="eyebrow">Cada ponto é um modelo</p>
+  <h1>Tamanho × precisão</h1>
+  <div class="chart">
+    <div class="legend gl" id="gr-zonas"></div>
+    <div class="legend gl" id="gr-marcas"></div>
+    <div id="scatter"></div>
+  </div>
+  <p class="cap">Linha pontilhada: modelos que nenhum outro menor supera na precisão. Verde: menor e mais preciso que a média; cinza: o contrário. Toque num ponto para ver a ficha.</p>
+</div>
+</section>
+
+<section class="view" id="view-como" data-tab="Como calculamos" hidden>
+<div class="doc">
+  <p class="eyebrow">De onde vêm as notas</p>
+  <h1>Como calculamos</h1>
+  <div class="como" id="como"></div>
+  <details class="fe">
+    <summary>Detalhe técnico</summary>
+    <div id="det"></div>
+  </details>
+</div>
+</section>
+
+</main>
+<div id="veil" hidden></div>
+<aside id="drawer" role="dialog" aria-modal="true" aria-labelledby="dr-t" hidden></aside>
+<div id="tip" class="tip" role="tooltip"></div>
+
+<script type="application/json" id="data">
+{
+ "data": "2026-12-08",
+ "pesos": { "prec": 0.6, "vel": 0.2, "lev": 0.2 },
+ "faixas": [
+  { "min": 8, "nome": "Excelente", "txt": "8 a 10" },
+  { "min": 6, "nome": "Bom", "txt": "6 a 8" },
+  { "min": 4, "nome": "Regular", "txt": "4 a 6" },
+  { "min": 0, "nome": "Fraco", "txt": "abaixo de 4" }
+ ],
+ "testes": [
+  { "k": "fleurs", "nome": "FLEURS, português do Brasil" },
+  { "k": "oasr", "nome": "Open ASR, português" }
+ ],
+ "modelos": [
+  { "id": "whisper-large-v3", "nome": "Whisper Large v3", "curto": "Large v3", "marca": "OpenAI", "mia": true,
+    "params": "1,55 bilhão de parâmetros", "gb": 3.1, "arquivo": "o arquivo que o MIA baixa hoje",
+    "fleurs": 3.37, "oasr": 4.21, "rtfx": 471,
+    "tem": ["pt", "off", "mia", "dic", "gpu"],
+    "pontos": ["O melhor que o MIA tem: opção \"Fidelidade máxima\"", "Já roda no MIA, com a placa NVIDIA quando instalada", "Usa as palavras do seu dicionário como dica", "O download mais pesado dos três"],
+    "url": "https://huggingface.co/openai/whisper-large-v3" },
+  { "id": "cohere-transcribe-2", "nome": "Cohere Transcribe 2", "curto": "Transcribe 2", "marca": "Cohere", "mia": false,
+    "params": "2 bilhões de parâmetros", "gb": 2.31, "arquivo": "versão compactada recomendada (Q8)",
+    "fleurs": 2.57, "oasr": 2.57, "rtfx": 8718,
+    "tem": ["pt", "off", "limpo", "gpu"],
+    "pontos": ["O que menos erra em português nos dois testes", "Erra 24% menos que o Large v3 no FLEURS e 39% menos no Open ASR", "No processador anda só no ritmo da fala: precisa da placa de vídeo", "Não aceita dica de palavras do dicionário"],
+    "url": "https://huggingface.co/CohereLabs/cohere-transcribe-2.0" },
+  { "id": "cohere-transcribe-2-nano", "nome": "Cohere Transcribe 2 Nano", "curto": "Nano", "marca": "Cohere", "mia": false,
+    "params": "450 milhões de parâmetros", "gb": 0.504, "arquivo": "versão compactada recomendada (Q8)",
+    "fleurs": 3.55, "oasr": 3.83, "rtfx": 20472,
+    "tem": ["pt", "off", "limpo", "cpu", "gpu"],
+    "pontos": ["Empata com o Large v3: um pouco pior no FLEURS, um pouco melhor no Open ASR", "Download 6 vezes menor que o Large v3", "Só no processador, transcreve 5 a 9 vezes mais rápido que a fala", "Não aceita dica de palavras do dicionário"],
+    "url": "https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano" }
+ ]
+}
+</script>
+
+<script>
+{
+  "use strict";
+
+  const D = JSON.parse(document.getElementById("data").textContent);
+  const NOME = "MIA · Cohere × Whisper";
+
+  const TERMOS = [
+    { t: "Erros a cada 100 palavras", d: "Quantas palavras o modelo erra, troca, pula ou inventa a cada 100 faladas. Em inglês se chama WER. Menor é melhor." },
+    { t: "FLEURS", d: "Teste público do Google com frases lidas em voz alta em mais de 100 idiomas. A parte em português é falada por brasileiros." },
+    { t: "Open ASR", d: "Placar público de modelos de voz para texto no Hugging Face. Tem uma tabela só de idiomas europeus, com português." },
+    { t: "Nota de precisão", d: "Nota de 0 a 10 tirada da média dos erros nos dois testes de português. Veja a conta em Como calculamos." },
+    { t: "Nota de velocidade", d: "Nota de 0 a 10 de quantos segundos de fala o modelo transcreve por segundo num servidor grande. O mais rápido vira 10." },
+    { t: "Nota de leveza", d: "Nota de 0 a 10 pelo tamanho do download. 500 MB ou menos vira 10; 4 GB vira 0." },
+    { t: "Nota geral", d: "Mistura das três notas: precisão vale 60%, velocidade 20% e leveza 20%." },
+    { t: "Vezes o tempo da fala", d: "Quanto mais rápido que a fala o modelo transcreve. 5 vezes quer dizer que 10 segundos de fala saem em 2 segundos." },
+    { t: "Versão compactada (Q8)", d: "Arquivo do modelo com os números guardados de forma mais curta. Fica bem menor e quase não muda o texto." },
+    { t: "Parâmetros", d: "O tamanho do 'cérebro' do modelo. Mais parâmetros costuma acertar mais, mas pesa e demora mais." },
+    { t: "Placa NVIDIA", d: "Placa de vídeo que acelera o modelo. O MIA baixa à parte o motor para ela (CUDA)." },
+    { t: "Dica de palavras", d: "O MIA manda as palavras do seu dicionário para o Whisper antes de ouvir, para ele acertar nomes e termos. O Cohere não aceita essa dica." },
+    { t: "Modo limpo", d: "O Cohere pode tirar sozinho 'é', 'hã', repetições e começos errados. No MIA isso hoje é feito pela limpeza depois do texto pronto." },
+    { t: "Motor", d: "O programa que carrega o modelo e transcreve. O MIA usa o whisper.cpp, que só roda modelos Whisper. Para o Cohere seria preciso outro, como o CrispASR." },
+    { t: "Melhor por tamanho", d: "A linha pontilhada do gráfico. Liga os modelos que nenhum outro menor supera na precisão." },
+    { t: "Leve e preciso", d: "A área verde do gráfico: download abaixo da média e precisão acima da média dos três. A área cinza é o contrário." }
+  ];
+
+  const $ = id => document.getElementById(id);
+  function add(e, kids) {
+    kids.forEach(c => {
+      if (c == null || c === false) return;
+      if (Array.isArray(c)) add(e, c);
+      else e.appendChild(typeof c === "object" ? c : document.createTextNode(String(c)));
+    });
+  }
+  function el(tag, a, ...kids) {
+    const e = document.createElement(tag);
+    Object.entries(a || {}).forEach(([k, v]) => {
+      if (v == null || v === false) return;
+      if (k === "text") e.textContent = v; else e.setAttribute(k, v === true ? "" : v);
+    });
+    add(e, kids);
+    return e;
+  }
+  const esc = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  const f1 = v => v.toFixed(1).replace(".", ",");
+  const f2 = v => v.toFixed(2).replace(".", ",");
+  const pct = v => Math.round(v * 100) + "%";
+  const gbTxt = v => v < 1 ? Math.round(v * 1000) + " MB" : f1(v) + " GB";
+  const milx = v => v.toLocaleString("pt-BR") + "×";
+  const dataBR = iso => iso.split("-").reverse().join("/");
+  const seguro = u => /^https:\/\//i.test(u) ? u : "#";
+  function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function lsSet(k, v) { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) {} }
+  const clamp = v => Math.max(0, Math.min(10, v));
+
+  /* ---------- Cálculo ---------- */
+  const PE = D.pesos;
+  const MAXR = Math.max(...D.modelos.map(m => m.rtfx));
+  const M = D.modelos.map(m => {
+    const o = Object.assign({}, m);
+    o.erro = (m.fleurs + m.oasr) / 2;
+    o.prec = clamp(10 - 2 * (o.erro - 2.5));
+    o.vel = clamp(10 * Math.log10(m.rtfx) / Math.log10(MAXR));
+    o.lev = clamp(10 * (4 - m.gb) / 3.5);
+    o.geral = PE.prec * o.prec + PE.vel * o.vel + PE.lev * o.lev;
+    return o;
+  });
+  const BY = {}; M.forEach(m => { BY[m.id] = m; });
+  M.slice().sort((a, b) => b.geral - a.geral).forEach((m, i) => { m.pos = i + 1; });
+  const MIA = M.find(m => m.mia);
+  function fxi(v) { for (let i = 0; i < D.faixas.length; i++) if (v >= D.faixas[i].min) return i; return D.faixas.length - 1; }
+  const cor = v => "var(--f" + (fxi(v) + 1) + ")";
+  const fxNome = v => D.faixas[fxi(v)].nome;
+  const corMarca = mc => mc === "Cohere" ? "var(--b-cohere)" : "var(--b-openai)";
+  function legendaFaixas(prefixo) {
+    const l = D.faixas.map((f, i) => el("span", null, el("i", { style: "background:var(--f" + (i + 1) + ")" }), f.nome + " (" + f.txt + ")"));
+    if (prefixo) l.unshift(el("span", { text: prefixo }));
+    return l;
+  }
+  const ring = (v, lg) => el("span", { class: "ring" + (lg ? " lg" : ""), style: "--c:" + cor(v) + ";--p:" + Math.round(v * 10) }, el("b", { text: f1(v) }));
+  const trilho = (w, c) => el("span", { class: "tr" }, el("u", { style: "width:" + Math.max(0, Math.min(100, w)).toFixed(1) + "%;background:" + c }));
+  const vsMia = (m, k) => m.mia ? "" : (m[k] < MIA[k] ? Math.round(100 * (1 - m[k] / MIA[k])) + "% menos erros que o Large v3" : Math.round(100 * (m[k] / MIA[k] - 1)) + "% mais erros que o Large v3");
+
+  /* ---------- Ordem (Ranking e Modelos) ---------- */
+  const ORD = {
+    geral: { rot: "Nota geral", f: (a, b) => b.geral - a.geral },
+    prec: { rot: "Precisão", f: (a, b) => b.prec - a.prec },
+    lev: { rot: "Mais leve", f: (a, b) => a.gb - b.gb }
+  };
+  const OKEY = "mia-stt-ordem";
+  let ordem = lsGet(OKEY); if (!ORD[ordem]) ordem = "geral";
+  function montarSegs() {
+    document.querySelectorAll("[data-ordem-slot]").forEach(slot => {
+      slot.textContent = "";
+      slot.appendChild(el("div", { class: "seg", role: "group", "aria-label": "Ordenar por" },
+        Object.keys(ORD).map(k => el("button", { type: "button", "data-ordem": k, "aria-pressed": String(k === ordem), text: ORD[k].rot }))));
+    });
+  }
+
+  /* ---------- Aba Ranking ---------- */
+  function pick(rot, m, v, qual, chip) {
+    return el("button", { class: "pk", type: "button", "data-m": m.id },
+      el("span", { class: "pk-l" }, el("span", { text: rot }), chip ? el("span", { class: "chip", style: "--c:var(--accent)", text: chip }) : null),
+      el("span", { class: "pk-c" }, ring(v, true),
+        el("span", { class: "pk-t" }, el("b", { text: m.nome }), el("span", { class: "pk-p", text: f1(m.erro) + " erros a cada 100 palavras" }), el("span", { class: "pk-s", text: qual + " " + f1(v) + " · " + gbTxt(m.gb) }))));
+  }
+  function montarRanking() {
+    $("rk-eyebrow").textContent = "Português · números da Cohere, " + dataBR("2026-12-07") + " · lido em " + dataBR(D.data);
+    const melhor = M.slice().sort(ORD.prec.f)[0];
+    const leve = M.filter(m => !m.mia).sort(ORD.lev.f)[0];
+    add($("picks"), [
+      pick("Mais preciso", melhor, melhor.prec, "precisão", melhor.pos === 1 ? "1º geral" : null),
+      pick("Mais leve", leve, leve.geral, "nota geral"),
+      pick("O melhor do MIA hoje", MIA, MIA.geral, "nota geral")
+    ]);
+    add($("rk-legenda"), legendaFaixas("Cor = nota geral:"));
+    add($("avisos"), [
+      ["Motor", "O MIA só roda modelos Whisper (whisper.cpp). Os dois da Cohere pedem um motor novo, como o CrispASR (licença MIT, roda no processador e na placa NVIDIA)."],
+      ["Dicionário", "O Cohere não aceita dica de palavras: os nomes do seu dicionário deixam de ajudar na hora de ouvir. A troca de palavras depois do texto continua."],
+      ["Velocidade", "O Transcribe 2 no processador anda no ritmo da fala, devagar para ditado. Precisa da placa NVIDIA. O Nano roda bem só no processador."],
+      ["Fonte", "Os números de português são da própria Cohere. Vale testar com a sua voz antes de trocar."]
+    ].map(n => el("div", { class: "note" }, el("b", { text: n[0] }), el("span", { text: n[1] }))));
+  }
+  function desenharRanking() {
+    const ul = $("rank"); ul.textContent = "";
+    const maxGb = Math.max(...M.map(m => m.gb));
+    M.slice().sort(ORD[ordem].f).forEach((m, i) => {
+      const w = ordem === "lev" ? 100 * m.gb / maxGb : m[ordem] * 10;
+      const txt = ordem === "lev" ? gbTxt(m.gb) : f1(m[ordem]);
+      ul.appendChild(el("li", null, el("button", { class: "rk", type: "button", "data-m": m.id },
+        el("span", { class: "pos", text: (i + 1) + "º" }),
+        el("span", { class: "nm" }, el("b", { text: m.nome + (m.mia ? " (MIA)" : "") }), el("i", { text: f1(m.erro) + " erros em 100 palavras · " + gbTxt(m.gb) })),
+        trilho(w, cor(m.geral)),
+        el("span", { class: "val", style: ordem === "geral" ? "color:" + cor(m.geral) : null, text: txt }))));
+    });
+  }
+  function montarErros() {
+    const MAXE = 5;
+    add($("errs"), D.testes.map(t => el("div", { class: "eg" },
+      el("h3", { text: t.nome }),
+      M.slice().sort((a, b) => a[t.k] - b[t.k]).map(m => el("div", { class: "er", title: vsMia(m, t.k) || "Referência: o que o MIA usa hoje" },
+        el("span", { text: m.curto + (m.mia ? " (MIA)" : "") }), trilho(100 * m[t.k] / MAXE, corMarca(m.marca)), el("b", { text: f2(m[t.k]) })))))
+    .concat([el("div", { class: "legend" }, el("span", null, el("i", { style: "background:var(--b-cohere)" }), "Cohere"), el("span", null, el("i", { style: "background:var(--b-openai)" }), "Whisper (o que o MIA usa)"))]));
+  }
+
+  /* ---------- Aba Modelos ---------- */
+  const PILLS = [{ k: "mia", t: "Já no MIA" }, { k: "dic", t: "Usa o dicionário" }, { k: "limpo", t: "Modo limpo" }, { k: "cpu", t: "Rápido no processador" }];
+  function sb(rot, v, forte) { return el("div", { class: "sb" + (forte ? " forte" : "") }, el("span", { text: rot }), trilho(v * 10, cor(v)), el("b", { text: f1(v) })); }
+  function cartao(m, naGaveta) {
+    const c = el(naGaveta ? "div" : "article", { class: "mc" + (naGaveta ? " in-dr" : "") });
+    add(c, [
+      el("header", { class: "mc-h" },
+        el("div", { class: "mc-id" },
+          el("span", { class: "mc-br", text: m.marca + (m.mia ? " · usado no MIA" : "") }),
+          naGaveta ? null : el("h3", { text: m.nome }),
+          el("span", { class: "mc-pos", text: m.pos + "º de " + M.length + " na nota geral" })),
+        el("div", { class: "mc-sc" }, ring(m.geral, true), el("small", { text: "nota geral" }))),
+      el("div", { class: "mc-preco" }, el("b", { text: f1(m.erro) + " erros" }), el("span", { class: "chip", style: "--c:" + cor(m.prec), text: "precisão " + fxNome(m.prec).toLowerCase() })),
+      el("p", { class: "mc-loja", text: "a cada 100 palavras · download " + gbTxt(m.gb) + " (" + m.arquivo + ") · " + m.params }),
+      el("div", { class: "mc-base", role: "list", "aria-label": "Recursos" },
+        PILLS.map(p => { const on = m.tem.includes(p.k); return el("span", { class: "bf" + (on ? " on" : ""), role: "listitem", "aria-label": p.t + (on ? ": sim" : ": não"), text: (on ? "✓ " : "") + p.t }); })),
+      el("div", { class: "subs" }, sb("Precisão", m.prec), sb("Velocidade", m.vel), sb("Leveza", m.lev), sb("Nota geral", m.geral, true)),
+      el("ul", { class: "mc-pts" }, m.pontos.map(p => el("li", { text: p }))),
+      el("a", { class: "lk", href: seguro(m.url), target: "_blank", rel: "noopener" }, el("span", { text: "Ver no Hugging Face" }), el("span", { "aria-hidden": "true", text: "↗" }))
+    ]);
+    return c;
+  }
+  function montarCartoes() {
+    const box = $("cards"); box.textContent = "";
+    M.slice().sort(ORD[ordem].f).forEach(m => box.appendChild(cartao(m, false)));
+  }
+
+  /* ---------- Tabelas ordenáveis ---------- */
+  function criarTabela(o) {
+    const colDe = k => o.cols.find(c => c.k === k) || null;
+    let st = o.def;
+    try { const s = JSON.parse(lsGet(o.chave) || "null"); if (s && colDe(s.k) && (s.dir === "asc" || s.dir === "desc")) st = { k: s.k, dir: s.dir, step: s.step | 0 }; } catch (e) {}
+    const val = (m, c) => { const v = c.v ? c.v(m) : m[c.k]; return typeof v === "boolean" ? (v ? 1 : 0) : v; };
+    function montar() {
+      const tab = $(o.id); tab.textContent = "";
+      const thead = el("thead");
+      if (o.grupos) thead.appendChild(el("tr", { class: "grp" }, o.grupos.map((g, i) =>
+        el("th", { colspan: g[1] > 1 ? String(g[1]) : null, scope: g[0] ? "colgroup" : null, class: ((i === 0 ? "stk1" : "") + (g[2] ? " gs" : "")).trim() || null, text: g[0] }))));
+      thead.appendChild(el("tr", null, o.cols.map(c => {
+        const on = st.k === c.k;
+        return el("th", { class: "so" + (c.k === "nome" ? " stk1" : "") + (c.tipo === "ck" ? " ckh" : c.tipo !== "txt" ? " n" : "") + (c.gs ? " gs" : ""), scope: "col", "aria-sort": on ? (st.dir === "asc" ? "ascending" : "descending") : null },
+          el("button", { class: "sorth", type: "button", "data-col": c.k, "data-tb": o.id, title: "Ordenar por " + (c.tit || c.rot) }, el("span", { text: c.rot }), el("span", { class: "si", "aria-hidden": "true", text: on ? (st.dir === "asc" ? "▲" : "▼") : "↕" })));
+      })));
+      const c0 = colDe(st.k);
+      const l = M.slice().sort((a, b) => {
+        const va = val(a, c0), vb = val(b, c0);
+        if (va == null && vb == null) return o.desempate(a, b);
+        if (va == null) return 1;
+        if (vb == null) return -1;
+        const r = typeof va === "number" ? va - vb : String(va).localeCompare(String(vb), "pt-BR", { sensitivity: "base", numeric: true });
+        return (st.dir === "asc" ? r : -r) || o.desempate(a, b);
+      });
+      const tb = el("tbody");
+      l.forEach(m => tb.appendChild(el("tr", { "data-m": m.id }, o.cols.map(c => { const td = c.td(m); if (c.gs) td.classList.add("gs"); return td; }))));
+      add(tab, [thead, tb]);
+    }
+    function ordenar(k) {
+      const c = colDe(k); if (!c) return;
+      if (st.k !== k) st = { k: k, dir: c.tipo === "txt" ? "asc" : (c.nat || "desc"), step: 1 };
+      else if (st.step < 2) st = { k: k, dir: st.dir === "asc" ? "desc" : "asc", step: 2 };
+      else st = o.def;
+      lsSet(o.chave, JSON.stringify(st));
+      montar();
+      const b = $(o.id).querySelector('[data-col="' + k + '"]'); if (b) b.focus();
+    }
+    return { montar, ordenar };
+  }
+  const tdNome = m => el("td", { class: "stk1" }, el("button", { class: "rn", type: "button", "data-m": m.id, text: m.nome + (m.mia ? " (MIA)" : "") }));
+  const tdNota = k => m => el("td", { class: "num hm", style: "--c:" + cor(m[k]), text: f1(m[k]) });
+  const tdNum = (k, fmt) => m => el("td", { class: "num", text: fmt(m[k]) });
+  const porGeral = (a, b) => b.geral - a.geral;
+
+  const TB_NOTAS = criarTabela({
+    id: "tab", chave: "mia-stt-tabela", def: { k: "geral", dir: "desc", step: 0 }, desempate: porGeral,
+    cols: [
+      { k: "nome", rot: "Modelo", tipo: "txt", td: tdNome },
+      { k: "geral", rot: "Nota geral", tipo: "nota", td: tdNota("geral") },
+      { k: "prec", rot: "Precisão", tipo: "nota", td: tdNota("prec") },
+      { k: "fleurs", rot: "Erros FLEURS", tit: "Erros a cada 100 palavras no FLEURS", tipo: "num", nat: "asc", td: tdNum("fleurs", f2) },
+      { k: "oasr", rot: "Erros Open ASR", tit: "Erros a cada 100 palavras no Open ASR", tipo: "num", nat: "asc", td: tdNum("oasr", f2) },
+      { k: "vel", rot: "Velocidade", tipo: "nota", td: tdNota("vel") },
+      { k: "rtfx", rot: "Vezes a fala", tit: "Vezes o tempo da fala, num servidor", tipo: "num", td: tdNum("rtfx", milx) },
+      { k: "gb", rot: "Download", tipo: "num", nat: "asc", td: tdNum("gb", gbTxt) },
+      { k: "lev", rot: "Leveza", tipo: "nota", td: tdNota("lev") }
+    ]
+  });
+
+  const RECURSOS = [
+    { k: "pt", cur: "Português do Brasil", rot: "Transcreve português do Brasil", gs: true },
+    { k: "off", cur: "Roda sem internet", rot: "Roda no seu PC, sem internet" },
+    { k: "mia", cur: "Já funciona no MIA", rot: "Já funciona no MIA hoje", gs: true },
+    { k: "dic", cur: "Usa o dicionário", rot: "Usa as palavras do seu dicionário como dica" },
+    { k: "limpo", cur: "Modo limpo", rot: "Tira 'é', 'hã' e repetições sozinho", gs: true },
+    { k: "cpu", cur: "Rápido no processador", rot: "Bem mais rápido que a fala só no processador", gs: true },
+    { k: "gpu", cur: "Placa NVIDIA", rot: "Acelera na placa NVIDIA" }
+  ];
+  const temR = (m, r) => m.tem.includes(r.k);
+  M.forEach(m => { m.nrec = RECURSOS.filter(r => temR(m, r)).length; });
+  const TB_REC = criarTabela({
+    id: "ftab", chave: "mia-stt-recursos", def: { k: "nrec", dir: "desc", step: 0 }, desempate: porGeral,
+    grupos: [["", 1], ["", 1], ["Básico", 2, true], ["No MIA hoje", 2, true], ["Ditado", 1, true], ["Velocidade", 2, true]],
+    cols: [
+      { k: "nome", rot: "Modelo", tipo: "txt", td: m => el("td", { class: "stk1" }, el("button", { class: "rn", type: "button", "data-m": m.id, title: m.nome, text: m.curto })) },
+      { k: "nrec", rot: "Total", tit: "Total de recursos", tipo: "num", td: m =>
+        el("td", { class: "num" }, el("span", { class: "cntw" }, trilho(100 * m.nrec / RECURSOS.length, "var(--accent)"), el("b", { text: m.nrec }), el("small", { text: "de " + RECURSOS.length }))) }
+    ].concat(RECURSOS.map(r => ({ k: r.k, rot: r.cur, tit: r.rot, tipo: "ck", gs: r.gs, v: m => temR(m, r), td: m =>
+      el("td", { class: "ck" }, temR(m, r) ? el("span", { class: "ok", role: "img", "aria-label": r.rot + ": sim", text: "✓" }) : el("span", { class: "no", role: "img", "aria-label": r.rot + ": não consta", text: "–" })) })))
+  });
+  const TABELAS = { tab: TB_NOTAS, ftab: TB_REC };
+
+  /* ---------- Aba Gráfico ---------- */
+  const FRENTE = (() => {
+    const f = []; let mx = -1;
+    M.slice().sort((a, b) => a.gb - b.gb || b.prec - a.prec).forEach(m => { if (m.prec > mx) { f.push(m); mx = m.prec; } });
+    return f;
+  })();
+  FRENTE.forEach(m => { m.frente = true; });
+  const media = k => M.reduce((s, m) => s + m[k], 0) / M.length;
+  const MED_G = media("gb"), MED_P = media("prec");
+  function montarLegendaGrafico() {
+    add($("gr-zonas"), [
+      el("span", null, el("i", { class: "zn", style: "background:color-mix(in srgb, var(--good) 24%, var(--surface))" }), "Leve e preciso"),
+      el("span", null, el("i", { class: "ln" }), "Melhor por tamanho"),
+      el("span", null, el("i", { class: "zn", style: "background:color-mix(in srgb, var(--muted) 20%, var(--surface))" }), "Pesado e menos preciso")
+    ]);
+    add($("gr-marcas"), [["Cohere", "--b-cohere"], ["Whisper (OpenAI)", "--b-openai"]].map(b => el("span", null, el("i", { class: "dt", style: "background:var(" + b[1] + ")" }), b[0])));
+  }
+  function desenharGrafico() {
+    const box = $("scatter"); if (!box) return;
+    const cw = box.clientWidth; if (cw < 10) return;
+    const W = Math.max(300, cw), est = W < 640;
+    const H = est ? 360 : 420, L = est ? 38 : 48, R = est ? 8 : 16, T = 10, B = 44;
+    const xa = 0.35, xb = 5, y0 = 6, y1 = 10.5;
+    const lx = Math.log(xa), lxb = Math.log(xb);
+    const X = v => L + (Math.log(v) - lx) / (lxb - lx) * (W - L - R);
+    const Y = v => T + (1 - (v - y0) / (y1 - y0)) * (H - T - B);
+    let g = "";
+    const xm = X(MED_G), ym = Y(MED_P);
+    g += '<rect x="' + L + '" y="' + T + '" width="' + (xm - L) + '" height="' + (ym - T) + '" style="fill:var(--good);fill-opacity:.13"/>';
+    g += '<rect x="' + xm + '" y="' + ym + '" width="' + (W - R - xm) + '" height="' + (H - B - ym) + '" style="fill:var(--muted);fill-opacity:.11"/>';
+    (est ? [0.5, 1, 2, 4] : [0.5, 1, 1.5, 2, 3, 4]).forEach(t => {
+      g += '<line x1="' + X(t) + '" x2="' + X(t) + '" y1="' + T + '" y2="' + (H - B) + '" style="stroke:var(--line);stroke-dasharray:2 3"/><text x="' + X(t) + '" y="' + (H - B + 16) + '" text-anchor="middle">' + esc(gbTxt(t)) + "</text>";
+    });
+    [6, 7, 8, 9, 10].forEach(t => {
+      g += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(t) + '" y2="' + Y(t) + '" style="stroke:var(--line);stroke-dasharray:2 3"/><text x="' + (L - 8) + '" y="' + (Y(t) + 4) + '" text-anchor="end">' + t + "</text>";
+    });
+    g += '<text x="' + ((W - R + L) / 2) + '" y="' + (H - 6) + '" text-anchor="middle">Tamanho do download</text><text transform="translate(11 ' + ((H - B + T) / 2) + ') rotate(-90)" text-anchor="middle">Nota de precisão</text>';
+    g += '<polyline points="' + FRENTE.map(m => X(m.gb) + "," + Y(m.prec)).join(" ") + '" style="fill:none;stroke:var(--fg);stroke-width:2.5;stroke-dasharray:0.5 6;stroke-linecap:round"/>';
+    const r = est ? 6.5 : 7.5, fs = est ? 10.5 : 11.5, d = r + 4;
+    const P = M.map(m => ({ m, x: X(m.gb), y: Y(m.prec) }));
+    const ocup = P.map(p => ({ x0: p.x - r - 2, x1: p.x + r + 2, y0: p.y - r - 2, y1: p.y + r + 2 }));
+    FRENTE.forEach((m, i) => {
+      if (!i) return;
+      const ax = X(FRENTE[i - 1].gb), ay = Y(FRENTE[i - 1].prec), bx = X(m.gb), by = Y(m.prec);
+      const n = Math.ceil(Math.hypot(bx - ax, by - ay) / 5);
+      for (let j = 0; j <= n; j++) { const px = ax + (bx - ax) * j / n, py = ay + (by - ay) * j / n; ocup.push({ x0: px - 2, x1: px + 2, y0: py - 2, y1: py + 2 }); }
+    });
+    function custo(b) {
+      let c = 10 * (Math.max(0, L + 2 - b.x0) + Math.max(0, b.x1 - (W - R - 2)) + Math.max(0, T + 1 - b.y0) + Math.max(0, b.y1 - (H - B - 2))) * (b.y1 - b.y0);
+      ocup.forEach(o => { const ox = Math.min(b.x1, o.x1) - Math.max(b.x0, o.x0), oy = Math.min(b.y1, o.y1) - Math.max(b.y0, o.y0); if (ox > 0 && oy > 0) c += ox * oy; });
+      return c;
+    }
+    const NOM = {};
+    P.slice().sort((a, b) => b.m.prec - a.m.prec).forEach(p => {
+      const s = est ? p.m.curto : p.m.nome.replace("Cohere ", ""), w = s.length * fs * 0.62, h = fs + 3, x = p.x, y = p.y;
+      const cs = [{ x0: x + d, y0: y - h / 2, tx: x + d, an: "start" }, { x0: x - d - w, y0: y - h / 2, tx: x - d, an: "end" }];
+      [0, 9].forEach(ex => [y - d - h - ex, y + d + ex].forEach(yy => {
+        cs.push({ x0: x - w / 2, y0: yy, tx: x, an: "middle" });
+        cs.push({ x0: x + r * 0.5, y0: yy, tx: x + r * 0.5, an: "start" });
+        cs.push({ x0: x - r * 0.5 - w, y0: yy, tx: x - r * 0.5, an: "end" });
+      }));
+      cs.forEach(c => { c.x1 = c.x0 + w; c.y1 = c.y0 + h; });
+      let esc1 = cs[0], melhor = Infinity;
+      for (const c of cs) { const k = custo(c); if (k < melhor) { melhor = k; esc1 = c; } if (k === 0) break; }
+      ocup.push(esc1);
+      NOM[p.m.id] = { s, tx: esc1.tx, ty: esc1.y0 + h / 2 + fs * 0.36, an: esc1.an };
+    });
+    P.forEach(p => {
+      const m = p.m, n = NOM[m.id];
+      const tip = m.nome + "\n" + gbTxt(m.gb) + " · precisão " + f1(m.prec) + "\n" + f1(m.erro) + " erros a cada 100 palavras" + (m.frente ? "\nNa linha do melhor por tamanho" : "");
+      g += '<g class="pt" data-m="' + esc(m.id) + '" data-pt="1" data-tip="' + esc(tip) + '" tabindex="0" role="button" aria-label="' + esc(m.nome + ", " + gbTxt(m.gb) + ", precisão " + f1(m.prec)) + '">';
+      g += '<circle class="hit" cx="' + p.x + '" cy="' + p.y + '" r="' + (r + 8) + '" style="fill:transparent"/>';
+      g += '<circle cx="' + p.x + '" cy="' + p.y + '" r="' + r + '" style="fill:' + corMarca(m.marca) + ';stroke:var(--surface);stroke-width:1.5"/>';
+      g += '<text class="lbl" x="' + n.tx + '" y="' + n.ty + '" text-anchor="' + n.an + '" style="font-size:' + fs + 'px">' + esc(n.s) + "</text></g>";
+    });
+    box.innerHTML = '<svg viewBox="0 0 ' + W + " " + H + '" role="group" aria-label="Gráfico de tamanho do download por nota de precisão, com os ' + M.length + ' modelos">' + g + "</svg>";
+  }
+
+  /* ---------- Aba Como calculamos ---------- */
+  const PESO = [["prec", "Precisão", "var(--liquid-4)"], ["vel", "Velocidade", "var(--liquid-3)"], ["lev", "Leveza", "var(--liquid-2)"]];
+  function montarComo() {
+    const box = $("como"), best = M.slice().sort(porGeral)[0];
+    box.appendChild(el("div", { class: "cc" },
+      el("h3", { text: "Nota geral (0 a 10)" }),
+      el("div", { class: "wbar", role: "img", "aria-label": PESO.map(p => p[1] + " " + pct(PE[p[0]])).join(", ") }, PESO.map(p => el("i", { style: "flex:" + PE[p[0]] + " 1 0;background:" + p[2] }))),
+      el("div", { class: "legend" }, PESO.map(p => el("span", null, el("i", { style: "background:" + p[2] }), p[1] + " " + pct(PE[p[0]])))),
+      el("div", { class: "exb" },
+        el("div", { class: "lh" }, el("span", { text: "Exemplo: " + best.nome }), el("b", { text: f1(best.geral) })),
+        el("div", { class: "wbar", role: "img", "aria-label": "Nota geral " + f1(best.geral) + " de 10" },
+          PESO.map(p => el("i", { style: "width:" + (PE[p[0]] * best[p[0]] * 10).toFixed(2) + "%;background:" + p[2], title: p[1] + ": nota " + f1(best[p[0]]) })))),
+      el("p", { text: "A precisão pesa mais porque, no ditado, cada erro é uma correção que você faz à mão." })));
+    box.appendChild(el("div", { class: "cc" },
+      el("h3", { text: "Precisão (0 a 10)" }),
+      el("div", { class: "fx" }, el("span", { class: "tok", text: "média dos erros nos 2 testes" }), el("span", { class: "op", text: "→" }), el("span", { class: "tok acc", text: "2,5 erros = 10" }), el("span", { class: "op", text: "·" }), el("span", { class: "tok", text: "cada erro a mais tira 2 pontos" })),
+      el("div", { class: "subs" }, M.slice().sort(ORD.prec.f).map(m => sb(m.curto + " · " + f1(m.erro), m.prec))),
+      el("div", { class: "legend" }, legendaFaixas())));
+    box.appendChild(el("div", { class: "cc" },
+      el("h3", { text: "Velocidade e leveza (0 a 10)" }),
+      el("div", { class: "fx" }, el("span", { class: "tok", text: "vezes a fala" }), el("span", { class: "op", text: "→" }), el("span", { class: "tok acc", text: "o mais rápido vira 10" })),
+      el("div", { class: "fx" }, el("span", { class: "tok", text: "download" }), el("span", { class: "op", text: "→" }), el("span", { class: "tok acc", text: "500 MB = 10" }), el("span", { class: "op", text: "·" }), el("span", { class: "tok", text: "4 GB = 0" })),
+      el("div", { class: "subs" }, M.map(m => [sb(m.curto + " · velocidade", m.vel), sb(m.curto + " · leveza", m.lev)]))));
+    add($("det"), [el("ul", null,
+      el("li", { text: "Precisão = 10 − 2 × (média do WER em FLEURS pt e Open ASR pt − 2,5), entre 0 e 10." }),
+      el("li", { text: "Velocidade = 10 × log10(RTFx) ÷ log10(maior RTFx). RTFx do Open ASR Leaderboard v1.18.0 (lote, 1 × H200): Large v3 471, Transcribe 2 8.718, Nano 20.472." }),
+      el("li", { text: "Leveza = 10 × (4 − GB) ÷ 3,5, entre 0 e 10. Large v3: ggml-large-v3.bin de 3,1 GB (o que o MIA baixa). Cohere: GGUF Q8_0 do CrispASR (2,31 GB e 504 MB)." }),
+      el("li", { text: "WER em português: FLEURS pt_br por língua no cartão do modelo Nano (execuções da própria Cohere: Transcribe 2 2,57; Nano 3,55; whisper-large-v3 3,37) e tabela de seis línguas europeias do Open ASR no blog (2,57; 3,83; 4,21)." }),
+      el("li", { text: "Processador: CrispASR, 4 threads, clipe de 25 s. Nano 4,9 a 9,3× o tempo real; Transcribe 2 1,0 a 1,3×. O Large v3 não tem número na mesma fonte, por isso o traço em 'Rápido no processador'." }),
+      el("li", { text: "O padrão do MIA é o Small (466 MB), não o Large v3. Não há número de português do Small na mesma fonte, então ele ficou fora." }),
+      el("li", { text: "O Large v3 Turbo do MIA também ficou fora: a Cohere não publicou o WER dele em português." }),
+      el("li", { text: "Fontes: x.com/cohere (07/12/2026), cohere.com/blog/transcribe-2, huggingface.co/CohereLabs/cohere-transcribe-2.0-nano, huggingface.co/cstr/cohere-transcribe-2.0-GGUF e -nano-GGUF, app/src-tauri/src/stt.rs." }))]);
+  }
+
+  /* ---------- Abas ---------- */
+  const views = Array.from(document.querySelectorAll("section.view[data-tab]"));
+  const tabsEl = $("tabs"), bar = $("bar");
+  const ids = views.map(v => v.id.replace(/^view-/, ""));
+  views.forEach((v, n) => tabsEl.appendChild(el("a", { class: "tab", role: "tab", href: "#" + ids[n], "data-id": ids[n], "aria-selected": "false", text: v.getAttribute("data-tab") })));
+  let tabAtual = null;
+  function irParaAba() {
+    let hs = "";
+    try { hs = decodeURIComponent((location.hash || "").replace(/^#/, "")); } catch (e) { hs = ""; }
+    const id = ids.includes(hs) ? hs : ids[0];
+    views.forEach((v, n) => { v.hidden = ids[n] !== id; });
+    tabsEl.querySelectorAll(".tab").forEach(a => a.setAttribute("aria-selected", String(a.getAttribute("data-id") === id)));
+    const rot = views[ids.indexOf(id)].getAttribute("data-tab");
+    document.title = (id === ids[0] ? "" : rot + " · ") + NOME;
+    if (id !== tabAtual && tabAtual !== null) window.scrollTo(0, 0);
+    tabAtual = id;
+    if (id === "grafico") desenharGrafico();
+  }
+  window.addEventListener("hashchange", irParaAba);
+  tabsEl.addEventListener("keydown", e => {
+    if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+    const cur = ids.indexOf(document.activeElement && document.activeElement.getAttribute("data-id"));
+    if (cur < 0) return;
+    e.preventDefault();
+    const nx = ids[(cur + (e.key === "ArrowRight" ? 1 : ids.length - 1)) % ids.length];
+    location.hash = nx;
+    const a = tabsEl.querySelector('[data-id="' + nx + '"]'); if (a) a.focus();
+  });
+  const barH = () => document.documentElement.style.setProperty("--barh", bar.offsetHeight + "px");
+  barH();
+  window.addEventListener("load", barH);
+  let rsT = 0;
+  window.addEventListener("resize", () => { barH(); clearTimeout(rsT); rsT = setTimeout(() => { if (tabAtual === "grafico") desenharGrafico(); }, 120); });
+
+  /* ---------- Tema: Sistema / Claro / Escuro ---------- */
+  const TKEY = "ms-insights-theme";
+  const savedTheme = () => { const t = lsGet(TKEY); return t === "light" || t === "dark" ? t : "system"; };
+  function applyTheme(t) {
+    const root = document.documentElement;
+    if (t === "light" || t === "dark") root.setAttribute("data-theme", t); else { root.removeAttribute("data-theme"); t = "system"; }
+    $("tema").querySelectorAll("[data-tema]").forEach(b => b.setAttribute("aria-pressed", String(b.getAttribute("data-tema") === t)));
+  }
+  applyTheme(savedTheme());
+
+  /* ---------- Gaveta ---------- */
+  let gavetaOrigem = null;
+  function abrirGaveta(titulo, conteudo) {
+    const dr = $("drawer"), veil = $("veil");
+    if (dr.hidden) gavetaOrigem = document.activeElement;
+    dr.textContent = "";
+    const fechar = el("button", { class: "btn", type: "button", text: "Fechar" });
+    fechar.addEventListener("click", fecharGaveta);
+    dr.appendChild(el("div", { class: "dh" }, fechar));
+    const db = el("div", { class: "db" }, el("h2", { id: "dr-t", tabindex: "-1", text: titulo }));
+    if (conteudo) add(db, [conteudo]);
+    dr.appendChild(db);
+    dr.hidden = false; veil.hidden = false;
+    document.documentElement.classList.add("lock");
+    $("dr-t").focus({ preventScroll: true });
+  }
+  function fecharGaveta() {
+    const dr = $("drawer");
+    if (dr.hidden) return;
+    dr.hidden = true; $("veil").hidden = true;
+    document.documentElement.classList.remove("lock");
+    const o = gavetaOrigem; gavetaOrigem = null;
+    if (o && o.isConnected && o.focus) o.focus({ preventScroll: true });
+  }
+  $("veil").addEventListener("click", fecharGaveta);
+  document.addEventListener("keydown", e => {
+    const dr = $("drawer");
+    if (dr.hidden) return;
+    if (e.key === "Escape") { e.preventDefault(); fecharGaveta(); return; }
+    if (e.key === "Tab") {
+      const f = Array.from(dr.querySelectorAll("button, a[href], [tabindex='-1']")).filter(n => !n.disabled && n.offsetParent !== null);
+      if (!f.length) return;
+      const first = f[0], last = f[f.length - 1], ac = document.activeElement;
+      if (!dr.contains(ac)) { e.preventDefault(); first.focus(); }
+      else if (e.shiftKey && ac === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && ac === last) { e.preventDefault(); first.focus(); }
+    }
+  });
+  function abrirTermos() {
+    const dl = el("dl", { class: "termos" });
+    TERMOS.forEach(x => { dl.appendChild(el("dt", { text: x.t })); dl.appendChild(el("dd", { text: x.d })); });
+    abrirGaveta("Termos", dl);
+  }
+  function abrirModelo(id) { const m = BY[id]; if (m) abrirGaveta(m.nome, cartao(m, true)); }
+
+  /* ---------- Cliques ---------- */
+  document.addEventListener("click", e => {
+    const t = e.target; if (!t.closest) return;
+    const b = t.closest("[data-tema]");
+    if (b) { const v = b.getAttribute("data-tema"); lsSet(TKEY, v === "light" || v === "dark" ? v : null); applyTheme(v); barH(); return; }
+    if (t.closest("[data-termos]")) { abrirTermos(); return; }
+    const o = t.closest("[data-ordem]");
+    if (o) { ordem = o.getAttribute("data-ordem"); lsSet(OKEY, ordem); montarSegs(); desenharRanking(); montarCartoes(); const nb = document.querySelector("#view-" + tabAtual + ' [data-ordem="' + ordem + '"]'); if (nb) nb.focus(); return; }
+    const c = t.closest("[data-col]");
+    if (c) { const tbl = TABELAS[c.getAttribute("data-tb")]; if (tbl) tbl.ordenar(c.getAttribute("data-col")); return; }
+    const m = t.closest("[data-m]");
+    if (m) abrirModelo(m.getAttribute("data-m"));
+  });
+  document.addEventListener("keydown", e => {
+    if (e.key !== "Enter" && e.key !== " ") return;
+    const g = e.target && e.target.hasAttribute && e.target.hasAttribute("data-pt") ? e.target : null;
+    if (g) { e.preventDefault(); abrirModelo(g.getAttribute("data-m")); }
+  });
+
+  /* ---------- Dica ao passar o mouse ---------- */
+  const tip = $("tip");
+  document.addEventListener("pointerover", e => {
+    if (e.pointerType === "touch") return;
+    const t = e.target.closest && e.target.closest("[data-tip]"); if (!t) return;
+    tip.textContent = t.getAttribute("data-tip"); tip.style.opacity = 1;
+  });
+  document.addEventListener("pointermove", e => {
+    if (tip.style.opacity !== "1") return;
+    const r = tip.getBoundingClientRect();
+    let x = e.clientX + 14, y = e.clientY - r.height - 12;
+    if (x + r.width > window.innerWidth - 8) x = e.clientX - r.width - 14;
+    if (y < 8) y = e.clientY + 18;
+    tip.style.left = x + "px"; tip.style.top = y + "px";
+  });
+  document.addEventListener("pointerout", e => { if (e.target.closest && e.target.closest("[data-tip]")) tip.style.opacity = 0; });
+
+  montarSegs();
+  montarRanking();
+  desenharRanking();
+  montarErros();
+  montarCartoes();
+  add($("tb-legenda"), legendaFaixas("Cor da nota:"));
+  TB_NOTAS.montar();
+  TB_REC.montar();
+  montarLegendaGrafico();
+  montarComo();
+  irParaAba();
+}
+</script>
+</body>
+</html>
