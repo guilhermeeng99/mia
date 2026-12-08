@@ -5,7 +5,7 @@ Todo artefato do claude.ai do projeto tem a página (e os dados, quando houver b
 | Artefato | Link | Página | Dados | Capabilities |
 |---|---|---|---|---|
 | MIA · Cohere × Whisper | https://claude.ai/artifact/YAAkspP8PA9aeuFy4UvmEP | `cohere-vs-whisper/pagina/index.html` | sem banco: os números ficam embutidos no `index.html` (`<script id="data">`) | nenhuma |
-| MIA · Notas dos modelos | https://claude.ai/artifact/Q9TtPRp6ZLAWE7xi5e84nJ | `notas-modelos/pagina/` (`index.html` + `mock-a.html` … `mock-d.html`, publicados juntos) | sem banco: notas embutidas nas páginas | nenhuma |
+| MIA · Notas dos modelos | https://claude.ai/artifact/Q9TtPRp6ZLAWE7xi5e84nJ | `notas-modelos/pagina/` (`index.html`, `tela-a.html` … `tela-d.html`, `mock-a.html` … `mock-d.html` e `img/`, publicados juntos) | sem banco: notas embutidas nas páginas | nenhuma |
 
 ## Regra
 

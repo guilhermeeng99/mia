@@ -6,7 +6,7 @@
 <meta name="claude:viewport-fit-sides" content="cover">
 <meta name="color-scheme" content="light dark">
 <title>MIA · Notas dos modelos</title>
-<meta name="claude:search" content="Quatro propostas da tela de modelos de voz do MIA, lado a lado, todas mostrando notas de 0 a 10 de precisão, velocidade e leveza. Quem abre compara as versões interativas e vê como as notas são calculadas. Parece um quadro de comparação de protótipos de interface.">
+<meta name="claude:search" content="Quatro propostas da tela de modelos de voz do MIA, cada uma desenhada dentro da janela inteira do app e também só a lista, lado a lado. Todas mostram notas de 0 a 10 de precisão, velocidade e leveza, e uma aba explica a conta. Parece um quadro de comparação de protótipos de interface.">
 <script>try { var t = localStorage.getItem("ms-insights-theme"); if (t === "light" || t === "dark") document.documentElement.setAttribute("data-theme", t); } catch (e) {}</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -356,6 +356,10 @@ main, .doc { max-width: 1960px; }
 .mock { margin: 0; min-width: 0; }
 .mock figcaption { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 15px; margin: 0 0 8px; }
 .mock iframe { display: block; width: 100%; height: 640px; border: 0; border-radius: 16px; background: #f6e0db; }
+.telas { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; align-items: start; }
+@media (min-width: 1400px) { .telas { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.tela { position: relative; overflow: hidden; border: 2px solid #000; border-radius: 12px; background: #f6e0db; height: 400px; }
+.tela iframe { position: absolute; top: 0; left: 0; width: 1070px; height: 850px; border: 0; transform-origin: 0 0; }
 .cap { font-size: 12.5px; color: var(--muted); margin: 8px 0 0; }
 .card p { margin: 6px 0 0; font-size: 14px; }
 .card .cap { margin-top: 4px; }
@@ -372,7 +376,7 @@ td.hm { font-weight: 700; background: color-mix(in srgb, var(--c) 17%, var(--sur
 <body>
 <header class="bar" id="bar">
   <div class="in">
-    <a class="brand" href="#lado" aria-label="MIA · Notas dos modelos, início">
+    <a class="brand" href="#tela" aria-label="MIA · Notas dos modelos, início">
       <span class="cup" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
       <b>MIA · Notas dos modelos</b>
     </a>
@@ -386,10 +390,25 @@ td.hm { font-weight: 700; background: color-mix(in srgb, var(--c) 17%, var(--sur
 </header>
 <main id="main">
 
-<section class="view" id="view-lado" data-tab="Lado a lado" hidden>
+<section class="view" id="view-tela" data-tab="Tela inteira" hidden>
+<div class="doc">
+  <p class="eyebrow">MIA · tela Modelos e motor · janela de 1070 × 850 · 08/12/2026</p>
+  <h1>Tela inteira</h1>
+
+<div class="telas">
+  <figure class="mock"><figcaption><span class="chip acc">A</span> Anel e barras</figcaption><div class="tela"><iframe src="tela-a.html" title="Tela inteira, opção A: anel e barras" data-tela="a" scrolling="no"></iframe></div></figure>
+  <figure class="mock"><figcaption><span class="chip acc">B</span> Boletim</figcaption><div class="tela"><iframe src="tela-b.html" title="Tela inteira, opção B: boletim" data-tela="b" scrolling="no"></iframe></div></figure>
+  <figure class="mock"><figcaption><span class="chip acc">C</span> Ficha do modelo</figcaption><div class="tela"><iframe src="tela-c.html" title="Tela inteira, opção C: ficha do modelo" data-tela="c" scrolling="no"></iframe></div></figure>
+  <figure class="mock"><figcaption><span class="chip acc">D</span> Linhas compactas</figcaption><div class="tela"><iframe src="tela-d.html" title="Tela inteira, opção D: linhas compactas" data-tela="d" scrolling="no"></iframe></div></figure>
+</div>
+<p class="cap">Cada janela é a tela inteira do app com uma proposta, encolhida para caber. As notas respondem ao toque. ≈ = nota estimada.</p>
+</div>
+</section>
+
+<section class="view" id="view-lado" data-tab="Só a lista" hidden>
 <div class="doc">
   <p class="eyebrow">MIA · tela Modelos e motor · 4 propostas · 08/12/2026</p>
-  <h1>Notas dos modelos</h1>
+  <h1>Só a lista</h1>
 
   <div class="mocks">
     <figure class="mock"><figcaption><span class="chip acc">A</span> Anel e barras</figcaption><iframe src="mock-a.html" title="Opção A: anel e barras" data-mock="a"></iframe></figure>
@@ -498,7 +517,7 @@ td.hm { font-weight: 700; background: color-mix(in srgb, var(--c) 17%, var(--sur
     { t: "FLEURS", d: "Teste público com frases lidas em vários idiomas; aqui, português do Brasil." },
     { t: "Whisper", d: "Família de modelos da OpenAI que o MIA já usa; 99 idiomas e usa o dicionário como dica." },
     { t: "Cohere", d: "Família nova, Cohere Transcribe 2; 14 idiomas; o dicionário só corrige depois da transcrição." },
-    { t: "Em uso", d: "O modelo que o MIA usa agora." }
+    { t: "Em uso / Selecionado", d: "O modelo que o MIA usa agora." }
   ];
 
   /* ============================================================
@@ -692,6 +711,10 @@ td.hm { font-weight: 700; background: color-mix(in srgb, var(--c) 17%, var(--sur
 
   /* ---------- Altura das propostas (iframes da aba Lado a lado) ---------- */
   addEventListener('message',function(e){var d=e.data;if(!d||!d.mock||!d.h)return;var f=document.querySelector('iframe[data-mock="'+d.mock+'"]');if(f)f.style.height=Math.ceil(d.h)+'px';});
+function fitTelas(){document.querySelectorAll('.tela').forEach(function(w){var f=w.querySelector('iframe');if(!f)return;var s=Math.min(1,w.clientWidth/1070);var h=+f.dataset.h||850;f.style.height=Math.ceil(h)+'px';f.style.transform='scale('+s+')';w.style.height=Math.ceil(h*s)+'px';});}
+addEventListener('message',function(e){var d=e.data;if(!d||!d.tela||!d.h)return;var f=document.querySelector('iframe[data-tela="'+d.tela+'"]');if(f){f.dataset.h=d.h;fitTelas();}});
+try{var telasEl=document.querySelector('.telas');if(telasEl)new ResizeObserver(fitTelas).observe(telasEl);}catch(e){addEventListener('resize',fitTelas);}
+addEventListener('hashchange',function(){setTimeout(fitTelas,0)});fitTelas();
 })();
 </script>
 </body>
