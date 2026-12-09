@@ -1,8 +1,8 @@
 # Speech-to-Text Feature Spec
 
 > **Status**: Phase 1 — engine implemented (whisper-server sidecar, ADR-004 revised default): model registry + on-demand download (progress `Channel`, `.part` rename), optional CUDA engine fetch, warm server lifecycle (spawn/wait/Drop), in-memory `transcribe_chunk`, and the `warm_status` command — all complete; pure helpers cargo-tested. whisper-rs in-process as a later optimization.
-> **Last updated**: 2026-06-05
-> **Coverage**: all sections drafted
+> **Last updated**: 2026-12-08
+> **Coverage**: all sections drafted · second engine **Cohere Transcribe 2** via CrispASR added (ADR-012, Windows only)
 > **Environment**: desktop (Windows, native)
 
 The **STT engine** is the recognition stage of MIA's dictation pipeline (hotkey → capture → VAD → **STT** → cleanup → inject). It takes a finished utterance as 16 kHz mono PCM (handed off by [audio-capture.md](audio-capture.md) once Silero VAD has endpointed the speech) and returns a raw transcript, which the deterministic cleanup module ([text-cleanup.md](text-cleanup.md)) then polishes before injection ([text-injection.md](text-injection.md)). The whole-pipeline orchestration lives in [dictation.md](dictation.md); this spec owns only the engine: loading a Whisper model, keeping it **warm/resident**, and transcribing chunks with fixed anti-hallucination settings. It is the heart of **Phase 1 — Core Dictation MVP** (see [../ROADMAP.md](../ROADMAP.md)) and implements [ADR-003](architecture.md#adr-003-whisper-whispercpp-as-the-stt-engine) (Whisper for faithful pt-BR), [ADR-004](architecture.md#adr-004-warmresident-stt-for-live-dictation) (warm/resident model), and [ADR-007](architecture.md#adr-007-on-demand-model-download--cpu-bundled--optional-cuda-engine) (on-demand models + CUDA engine + fixed anti-hallucination defaults). The engine keeps the useful parts of Toolzy's file-transcription implementation — model registry, Hugging Face URLs, `.part` downloads, progress streaming, and CUDA engine acquisition — but adapts the runtime path to MIA's live dictation shape: cpal mic PCM into a warm `whisper-server`, not ffmpeg into a cold `whisper-cli`.
@@ -15,6 +15,7 @@ The **STT engine** is the recognition stage of MIA's dictation pipeline (hotkey 
 - **Model choice favours latency (dictation), not max fidelity (Toolzy).** Toolzy defaults to `large-v3` (slowest, most faithful) because correctness-over-speed is its goal. **MIA's live default favours responsiveness** — `small` (CPU) / `medium` as the recommended balance, with `large-v3-turbo` and `large-v3` selectable for users who want more accuracy and can afford the latency or have the CUDA engine. A two-second wait is fine for a one-off file transcription; it is unacceptable when typing at the cursor. See §4 and rule 6.
 - **Anti-hallucination defaults are fixed, always on, never user-tunable.** Every recognition runs with **Silero VAD** + **greedy decoding (temperature 0)** + **no temperature fallback ladder** + **no cross-utterance context conditioning**. With the MVP **whisper-server** backend these are enforced **per request** on `/inference`: `temperature=0.0` **and** `temperature_inc=0.0` (which disables whisper's temperature-fallback ladder — the equivalent of whisper-CLI's `--no-fallback`), and each `/inference` call is **independent/stateless**, so no previous transcript conditions the next (the equivalent of whisper-CLI's `--max-context 0`). Those two literal CLI flags are *not* passed (and are not needed) with whisper-server; the in-process whisper-rs path maps the same policy to `FullParams` (greedy, temperature 0, `no_context = true`). These prevent Whisper's known failure mode (inventing/looping text over silence or between utterances) and are pinned engine settings, not knobs ([ADR-007](architecture.md#adr-007-on-demand-model-download--cpu-bundled--optional-cuda-engine), rules 7–8).
 - **Models download on demand; CPU bundled, CUDA optional.** Whisper ggml models are 466 MB–3 GB, so they are fetched once from Hugging Face (`ggerganov/whisper.cpp`) to app-data and reused, behind a clear **download gate**. The small CPU whisper.cpp build is bundled (works everywhere); on NVIDIA the user can one-click download a self-contained **CUDA** engine (~7–10× faster). Lifts Toolzy's download + GPU-engine machinery wholesale ([ADR-007](architecture.md#adr-007-on-demand-model-download--cpu-bundled--optional-cuda-engine)).
+- **Optional second engine — Cohere Transcribe 2 via CrispASR** (added 2026-12-08). Two Cohere models (`cohere-transcribe-2-nano`, `cohere-transcribe-2`) run on a warm CrispASR sidecar with the same warm / Silero-VAD / stateless policy; they understand 14 languages, take no bias prompt, and are downloaded on demand together with the CrispASR engine (Windows only). Whisper stays the default ([ADR-012](architecture.md#adr-012-cohere-transcribe-2-via-a-crispasr-sidecar-second-stt-engine)).
 
 ---
 
@@ -37,7 +38,7 @@ Engine: **whisper.cpp** via a warm **whisper-server** sidecar (MVP default, cmak
 
 ## 2. Engine Contract (Rust)
 
-Rust is the engine; the Svelte UI is a thin webview that only calls typed `invoke()` wrappers (see [architecture.md](architecture.md)). All commands return `Result<T, String>` — no panics across the IPC boundary ([ADR-006](architecture.md#adr-006-resulttstring-error-model-across-the-ipc-boundary)).
+Rust is the engine; the Svelte UI is a thin webview that only calls typed `invoke()` wrappers (see [architecture.md](architecture.md)). All commands return `Result<T, String>` — no panics across the IPC boundary ([ADR-006](architecture.md#adr-006-resultt-string-error-model-across-the-rust--ui-ipc)).
 
 **Module**: `app/src-tauri/src/stt.rs` (adapted from Toolzy's `transcription.rs`).
 
@@ -47,13 +48,14 @@ The warm model lives in managed Tauri `State` so it is loaded once and shared. T
 // app/src-tauri/src/stt.rs
 
 #[derive(serde::Serialize)]            // rename_all = "camelCase"
-struct WhisperModel { id: String, label: String, size_mb: u32, downloaded: bool, recommended: bool }
+struct WhisperModel { id: String, label: String, size_mb: u32, downloaded: bool, recommended: bool,
+                      engine: String, /* "whisper" | "cohere" */ languages: Option<Vec<String>>, /* None = any Whisper language */ supports_bias: bool }
 
 #[derive(serde::Serialize)]
-struct GpuStatus { gpu_present: bool, downloaded: bool } // nvcuda.dll present; CUDA engine installed
+struct GpuStatus { gpu_present: bool, downloaded: bool, cohere_downloaded: bool } // nvcuda.dll present; CUDA engine installed; CrispASR build installed for Cohere
 
 #[derive(serde::Serialize)]
-struct WarmStatus { loaded: bool, model: Option<String>, backend: String } // "whisperRs" | "whisperServer"; gpu flag
+struct WarmStatus { loaded: bool, model: Option<String>, backend: String } // "whisperServer" | "crispasr"; gpu flag
 
 #[derive(serde::Serialize)]
 struct Transcript { text: String, language: String } // raw transcript + detected/forced code
@@ -99,15 +101,20 @@ async fn download_whisper_model(app: AppHandle, model: String, on_progress: Chan
 fn gpu_engine_status(app: AppHandle) -> Result<GpuStatus, String>;
 #[tauri::command]
 async fn download_gpu_engine(app: AppHandle, stt: State<'_, SttState>, on_progress: Channel<DownloadProgress>) -> Result<(), String>; // stt: hot-swap the warm engine to CUDA after install
+#[tauri::command]
+async fn download_cohere_gpu_engine(app, stt, settings, on_progress: Channel<DownloadProgress>) -> Result<(), String>; // CrispASR CUDA build, ~800 MB
 ```
+
+The registry moved from `stt.rs` to `stt_catalog.rs` (`MODELS`, `model_def`, `offered_models`, `supported_languages`, `supports_bias_prompt`, `model_supports_bias`, `checked_language`), and the CrispASR specifics live in `crispasr.rs` (`server_args`, `inference_fields`, `parse_text`, `health_ok`, `warm_timeout`, and the pinned `CPU_ASSET` / `CPU_LEGACY_ASSET` / `CUDA_ASSET`). The new pure helpers are listed below with the existing ones.
 
 **Pure helpers** (`#[cfg(test)]` cargo-tested, no I/O — lifted from Toolzy):
 
 ```rust
-fn model_filename(id: &str) -> Option<String>;   // "ggml-<id>.bin"        (as-is)
-fn model_url(id: &str) -> Option<String>;         // HF resolve URL         (as-is)
 fn nvidia_present() -> bool;                       // SystemRoot\System32\nvcuda.dll exists (as-is)
 fn find_file(dir: &Path, name: &str) -> Option<PathBuf>; // locate exe/DLL in extracted CUDA zip (as-is)
+// stt_catalog.rs (registry, Whisper + Cohere families): model_def, offered_models, is_offered, supported_languages,
+//   supports_bias_prompt, model_supports_bias, checked_language
+// crispasr.rs (CrispASR sidecar): server_args, inference_fields, parse_text, health_ok, warm_timeout
 
 /// The anti-hallucination policy, adapted from Toolzy's CLI `whisper_args`. With the MVP
 /// whisper-server backend it is expressed as per-request `/inference` form fields —
@@ -122,10 +129,10 @@ fn server_args(model: &Path, vad_model: &Path, port: u16, threads: usize) -> Vec
 ```
 
 - **Backend selection**: the warm **whisper-server** sidecar is the **MVP default** (cmake-free); MIA spawns it once and POSTs PCM to `127.0.0.1` per utterance. **whisper-rs in-process** is the **later optimization** (no IPC/localhost hop, no shell capability), deferred because it builds whisper.cpp via cmake; the same anti-hallucination params map to either backend. The CUDA engine is selected at warm time when `gpu_engine_status` reports it installed (the warm server/engine loads the CUDA build instead of the CPU build) — the dispatch *idea* is Toolzy's `recognize`, but the model is loaded **once** and kept warm, not cold-spawned per run.
-- **Native bits**: the **`whisper-server.exe`** binary plus its sibling whisper.cpp `ggml`/`whisper` DLLs must be present at runtime; they are fetched/placed into `app/src-tauri/binaries/` by `app/scripts/fetch-binaries.mjs` (Toolzy's `fetchExeWithDlls` pattern) and shipped via `tauri.conf.json` `bundle.resources` (Windows x64 only — [ADR-011](architecture.md#adr-011-windows-only-v1)). The whisper-server backend uses a scoped `shell:allow-spawn`; the later in-process whisper-rs path needs **no shell capability** (privacy/attack-surface win).
-- **Error messages** (each maps to a UI/HUD state): `"unknown model: <id>"`, `"model not downloaded: <id>"`, `"model not downloaded: silero VAD"`, `"no model loaded"` (transcribe before warm), `"download failed: …"`, `"whisper engine failed: <reason>"`.
+- **Native bits**: the **`whisper-server.exe`** binary plus its sibling whisper.cpp `ggml`/`whisper` DLLs must be present at runtime; they are fetched/placed into `app/src-tauri/binaries/` by `app/scripts/fetch-binaries.mjs` (Toolzy's `fetchExeWithDlls` pattern) and shipped via `tauri.conf.json` `bundle.resources` (Windows x64 only — [ADR-011](architecture.md#adr-011-windows-only-v1-deliberate)). The whisper-server backend uses a scoped `shell:allow-spawn`; the later in-process whisper-rs path needs **no shell capability** (privacy/attack-surface win).
+- **Error messages** (each maps to a UI/HUD state): `"unknown model: <id>"`, `"model not downloaded: <id>"`, `"model not downloaded: silero VAD"`, `"no model loaded"` (transcribe before warm), `"download failed: …"`, `"whisper engine failed: <reason>"`, `"language not supported by Cohere Transcribe 2: <code>. …"`, `"engine not downloaded: CrispASR (…)"`, `"Cohere engine failed: <reason>"`, `"model not available on this system: <id>"`. The shared startup errors now say "speech engine" instead of "whisper": `"speech engine exited before it was ready (code N)"`, `"speech engine did not become ready in time"`.
 - **Provenance**: `list_whisper_models`, `download_whisper_model`, `download_file` (`.part` rename + SHA-256 verification), `VAD_FILENAME`/`VAD_URL`, `gpu_engine_status`, `download_gpu_engine`, and the CUDA detect→download→extract→place block are the parts adapted from Toolzy's file transcription engine. The live-only pieces (`warm_model`, `transcribe_chunk`, capture integration, HUD orchestration) are MIA-specific.
-- **UI wrapper**: `app/src/lib/stt.ts` (`warmModel`, `warmStatus`, `unloadModel`, `listWhisperModels`, `downloadWhisperModel`, `gpuEngineStatus`, `downloadGpuEngine`) — one typed `invoke()` per command. The UI holds **no** recognition logic.
+- **UI wrapper**: `app/src/lib/stt.ts` (`warmModel`, `warmStatus`, `unloadModel`, `listWhisperModels`, `downloadWhisperModel`, `gpuEngineStatus`, `downloadGpuEngine`, `downloadCohereGpuEngine`) — one typed `invoke()` per command. The UI holds **no** recognition logic. Alongside it, the `app/src/lib/activeModel.ts` store holds the selected model and its capabilities (family, languages, bias support), refreshed by the views that change the model.
 
 ---
 
@@ -133,9 +140,9 @@ fn server_args(model: &Path, vad_model: &Path, port: u16, threads: usize) -> Vec
 
 Numbered, testable.
 
-1. **Warm once, reuse** — `warm_model` loads the model into RAM and keeps it resident. A subsequent `warm_model` for the **same** model+backend is a no-op (already warm); a **different** model/backend reloads. `transcribe_chunk` reuses the resident model and never reloads it ([ADR-004](architecture.md#adr-004-warmresident-stt-for-live-dictation)).
+1. **Warm once, reuse** — `warm_model` loads the model into RAM and keeps it resident. A subsequent `warm_model` for the **same** model+backend is a no-op (already warm); a **different** model/backend reloads. `transcribe_chunk` reuses the resident model and never reloads it ([ADR-004](architecture.md#adr-004-warmresident-stt-for-live-dictation)). "Warm" means the same model on the preferred build: once a GPU engine is installed, the next `warm_model` restarts the server on the GPU build (also when the install raced an in-flight warm-up).
 2. **No transcription without a warm model** — `transcribe_chunk` returns `Err("no model loaded")` if nothing is warm (the orchestrator warms during onboarding / first hotkey press).
-3. **Model required on disk** — `warm_model` checks `models/ggml-<id>.bin` exists (`require_model`); if not → `Err("model not downloaded: <id>")` **before** loading. `model_url`/`model_filename` return `None` for an unknown id → `Err("unknown model: <id>")`. The Silero VAD model is checked too → `Err("model not downloaded: silero VAD")`.
+3. **Model required on disk** — `warm_model` checks the model's registry file exists in `models/` (`ggml-<id>.bin` for Whisper, a `.gguf` for Cohere) (`require_model`); if not → `Err("model not downloaded: <id>")` **before** loading. `stt_catalog::model_def` returns `None` for an unknown id → `Err("unknown model: <id>")`. The Silero VAD model is checked too → `Err("model not downloaded: silero VAD")`.
 4. **Input format** — `transcribe_chunk` expects 16 kHz **mono** `f32` PCM (cpal native output). No resampling/ffmpeg on the live path; a malformed buffer is a programming error, not a user path.
 5. **Language** — `None` ⇒ auto-detect (Whisper picks); `Some(code)` forces it (e.g. `pt`, `en`). The detected/forced code is returned in `Transcript.language`. pt-BR and English are first-class; ~99 codes accepted (rule 9).
 6. **Latency-favouring default model** — the recommended live default is `small`/`medium`, **not** Toolzy's `large-v3`. `large-v3-turbo` / `large-v3` are selectable for accuracy at a latency cost. The engine never silently upgrades the model (rule 1).
@@ -143,8 +150,15 @@ Numbered, testable.
 8. **Deterministic decoding (anti-hallucination, fixed)** — recognition **always** uses greedy decoding (temperature 0), **no temperature fallback ladder**, and **no previous-text conditioning** to stop repetition/looping drift between utterances. With whisper-server this is `temperature=0.0` + `temperature_inc=0.0` per `/inference` (the fallback-ladder kill) plus the fact that each `/inference` call is stateless (no cross-utterance context) — i.e. the same effect as whisper-CLI's `--no-fallback` / `--max-context 0`, but achieved via the server's request fields rather than those literal flags. `inference_fields` always emits them; cargo-tested.
 9. **Empty / no-speech utterance** — if VAD finds no speech, recognition returns an **empty** string (`Ok`, never hallucinated text); the orchestrator injects nothing and returns the HUD to Idle.
 10. **GPU when available** — if `gpu_engine_status.downloaded` is true (and `gpu_present`), `warm_model` loads the **CUDA** engine/build (≈7–10× faster); otherwise the bundled **CPU** build. No NVIDIA ⇒ CPU, transparently.
-11. **Download integrity** — `download_whisper_model`, `download_gpu_engine`, and the release-time CPU binary fetch stream to a `.part` file, verify a pinned SHA-256, and rename only after the hash matches. An interrupted or tampered download leaves **no** trusted model/engine in place. Progress is reported via the `Channel` (reused from Toolzy `download_file`). `list_whisper_models` uses an exact byte-size check for the UI so the Hub opens without hashing multi-GB files; the full SHA-256 check still runs before download reuse, warm-up, and use.
+11. **Download integrity** — `download_whisper_model`, `download_gpu_engine`, and the release-time CPU binary fetch stream to a `.part` file, verify a pinned SHA-256, and rename only after the hash matches. An interrupted or tampered download leaves **no** trusted model/engine in place. Progress is reported via the `Channel` (reused from Toolzy `download_file`). `list_whisper_models` uses an exact byte-size check for the UI so the Hub opens without hashing multi-GB files; the full SHA-256 check still runs before download reuse, warm-up, and use. A hash mismatch deletes the `.part`, so no unverified file is left behind.
 12. **Unload frees RAM** — `unload` drops the resident context; subsequent `transcribe_chunk` → `Err("no model loaded")` until re-warmed.
+13. **Engine by model family** — every registry entry is `whisper` or `cohere`. `warm_model` starts `whisper-server` for Whisper and CrispASR (`--server --backend cohere_v2 -m <gguf> --transcript-mode verbatim`) for Cohere. Switching family is an ordinary model swap: the old server is dropped before the new one spawns, so two models never share RAM.
+14. **Cohere readiness** — CrispASR listens before the model loads, so `warm_model` waits for `GET /health` = 200 (503 while loading) instead of a TCP accept; limit 120 s (300 s for the 2B).
+15. **Cohere languages** — Cohere accepts `None` (its own detection) or one of 14 codes (`ar de el en es fr it ja ko nl pl pt vi zh`). Any other forced code is refused by `transcribe_chunk` with `Err("language not supported by Cohere Transcribe 2: <code>. …")` before the request, because CrispASR would answer HTTP 200 with an empty transcript. The UI disables the other languages (dictation language and per-app rules) while a Cohere model is active, flags existing per-app rules that use one, and the Models view warns when the pinned dictation language does not fit the selected model.
+16. **No bias prompt for Cohere** — CrispASR requests never carry `prompt` (cohere_v2 ignores it) and the orchestrator does not build one (`stt_catalog::model_supports_bias`). The dictionary's replacement pass still runs on every transcript.
+17. **Cohere engine acquisition** — downloading a Cohere model first makes sure a CrispASR build is installed: an installed CUDA or CPU build is kept; otherwise the CPU build for this processor (AVX2+FMA → `cpu`, else `cpu-legacy`) is fetched from the pinned v0.8.57 release, SHA-256 verified. A Cohere model counts as downloaded only when its GGUF, the Silero VAD and a CrispASR build are all present. The CUDA build (~800 MB) is a separate opt-in (`download_cohere_gpu_engine`, shown only with an NVIDIA GPU and a downloaded Cohere model) and is preferred when installed. Installing it re-warms the selected model on the CUDA build when it is a Cohere model; a selected Whisper model is left as is. Engine archives install DLLs first and the executable last, so an interrupted install never looks complete. Deleting a Cohere model keeps the shared engine. Installs into the same folder are serialised (one lock for the CPU folder, one for the CUDA folder) and the executable is copied under a temporary name, renamed only once complete. Cohere models are offered and accepted on Windows only: `download_whisper_model` and `warm_model` refuse them elsewhere with `Err("model not available on this system: <id>")`, and `download_cohere_gpu_engine` refuses to run.
+18. **Verbatim Cohere output** — `--transcript-mode verbatim` keeps fillers in the raw transcript; MIA's cleanup toggles decide what to drop, exactly as with Whisper. CrispASR joins VAD segments with spaces, so `crispasr::parse_text` turns any line break into a space (Whisper's parser deletes them, rule 7).
+19. **Model scores (Models view)** — each model row shows four 0–10 scores instead of fidelity/latency labels: **Precision** = 10 × the lowest measured pt-BR FLEURS word-error rate ÷ the model's rate (Cohere Transcribe 2 = 10; Large v3 and Cohere Nano measured; Small, Medium and Large v3 Turbo keep estimates of 4 / 5.5 / 7 until measured); **Speed** = a 0–10 score for a 14 s phrase on the build the model runs on *right now* (the GPU build once its engine is installed — Whisper on macOS is always GPU — else the CPU build; measured for both Cohere models, estimated for Whisper); **Lightness** = 10 × the smallest offered download ÷ the model's download; **Overall** = 0.6 × precision + 0.2 × speed + 0.2 × lightness, drawn as a circle. Estimates carry "≈". Colour bands: 8–10 spring, 6–8 seafoam, 4–6 lemon, below 4 pumpkin, explained by a legend under the list. The row also shows engine · size · languages · dictionary (✓ = bias prompt, "after" = replacement only), and its main action (Selected / Select / Download) is always visible; Delete appears on hover or focus. The facts live in `app/src/lib/modelScores.ts` (`FACTS`); turning an estimate into a measurement means editing that table and this rule.
 
 ---
 
@@ -155,9 +169,9 @@ Every user-facing parameter; the anti-hallucination settings are **fixed**, not 
 | Option | Type | Range / values | Default | Effect |
 |---|---|---|---|---|
 | Model | enum id | see registry below | `small` (live) | accuracy ↔ latency/RAM trade-off; warmed once |
-| Language | code or auto | `auto` + popular pinned codes in the UI (`pt`, `en`, `es`, `fr`, `de`, `it`, `nl`, `pl`, `ru`, `uk`, `tr`, `ar`, `hi`, `id`, `ja`, `ko`, `zh`); Whisper can still auto-detect broad multilingual input | `auto` | force vs detect source language; independent from the UI locale |
-| Backend | enum | `whisperServer` · `whisperRs` | `whisperServer` | warm sidecar (MVP default, cmake-free) vs in-process (later optimization); advanced/diagnostic |
-| GPU engine | bool (gated) | on if installed + NVIDIA | off until downloaded | use CUDA build when present (≈7–10× faster) |
+| Language | code or auto | `auto` + popular pinned codes in the UI (`pt`, `en`, `es`, `fr`, `de`, `it`, `nl`, `pl`, `ru`, `uk`, `tr`, `ar`, `hi`, `id`, `ja`, `ko`, `zh`); Whisper can still auto-detect broad multilingual input; with a Cohere model: `auto` + the 14 Cohere codes, the rest are disabled | `auto` | force vs detect source language; independent from the UI locale |
+| Backend | enum | `whisperServer` · `crispasr` (Cohere models) · `whisperRs` (later) | `whisperServer` | warm sidecar (MVP default, cmake-free) vs in-process (later optimization); advanced/diagnostic |
+| GPU engine | bool (gated) | on if installed + NVIDIA | off until downloaded | use CUDA build when present (≈7–10× faster). Cohere GPU engine: CrispASR CUDA 12.8 build (~800 MB, opt-in, NVIDIA only) |
 
 **Model registry** (ggml, fetched from `huggingface.co/ggerganov/whisper.cpp` — same registry shape as Toolzy, re-tuned default):
 
@@ -167,12 +181,14 @@ Every user-facing parameter; the anti-hallucination settings are **fixed**, not 
 | `medium` | Medium | ~1.5 GB | balanced; recommended if CPU has headroom |
 | `large-v3-turbo` | Large v3 Turbo | ~1.6 GB | more accurate, still reasonable latency (esp. with CUDA) |
 | `large-v3` | Large v3 | ~3.1 GB | most faithful (max fidelity), slowest on CPU; best with the CUDA engine |
+| `cohere-transcribe-2-nano` | Cohere Transcribe 2 Nano | ~481 MB | Cohere family (CrispASR). Measured ~16× real time on CPU, ~45× on NVIDIA. 14 languages, no bias prompt. |
+| `cohere-transcribe-2` | Cohere Transcribe 2 | ~2.2 GB | Cohere family. Most accurate; ~4.6× real time on CPU, ~30× with the Cohere GPU engine. 14 languages, no bias prompt. |
 
 > **Why the default differs from Toolzy.** Toolzy is a one-shot file transcriber where "correctness over speed" rules, so it defaults to `large-v3` and a 20-second run is fine. MIA types at the cursor in real time — the dominant cost is STT inference on the utterance, and a `large-v3` CPU pass would add seconds of perceptible lag after every phrase. So MIA inverts the default to a small/medium model (latency-first), and lets users opt into more accuracy (or pair a larger model with the CUDA engine). The **anti-hallucination policy is identical** in both apps; only the speed/accuracy default moves.
 
-**Fixed (not user options)** — Silero VAD on, greedy/temperature 0, no temperature fallback ladder (whisper-server `temperature_inc=0.0`), and stateless per-utterance recognition (no cross-utterance context) — the equivalents of whisper-CLI's `--no-fallback` / `--max-context 0`, but enforced via the server's request fields, not those literal flags. A correct result never depends on the user knowing to enable them ([ADR-007](architecture.md#adr-007-on-demand-model-download--cpu-bundled--optional-cuda-engine), rules 7–8).
+**Fixed (not user options)** — Silero VAD on, greedy/temperature 0, no temperature fallback ladder (whisper-server `temperature_inc=0.0`), and stateless per-utterance recognition (no cross-utterance context) — the equivalents of whisper-CLI's `--no-fallback` / `--max-context 0`, but enforced via the server's request fields, not those literal flags. A correct result never depends on the user knowing to enable them ([ADR-007](architecture.md#adr-007-on-demand-model-download--cpu-bundled--optional-cuda-engine), rules 7–8). The same fixed policy applies to Cohere (Silero VAD with the same tuning, greedy decoding, stateless requests).
 
-The UI (onboarding + Hub settings) offers the model picker with each model's **size**, fidelity/latency trade-off, and a **download gate**: if the chosen model (or the Silero VAD model) isn't on disk, the user must download it once before selecting it. Downloading a model does not silently change the active model; a downloaded model becomes selectable, and the selected model applies to the next dictation. The engine re-checks existence defensively (rule 3).
+The UI (onboarding + Hub settings) offers the model picker with each model's **size**, 0–10 scores (precision, speed on this PC, lightness, overall — rule 19), and a **download gate**: if the chosen model (or the Silero VAD model) isn't on disk, the user must download it once before selecting it. Downloading a model does not silently change the active model; a downloaded model becomes selectable, and the selected model applies to the next dictation. The engine re-checks existence defensively (rule 3).
 
 ---
 
@@ -225,17 +241,26 @@ Hub/onboarding (model lifecycle):
 | warm `whisper-server` fails to spawn / not reachable | surface `Err("whisper engine failed: …")`; if the user opted into `whisper-rs` and it fails to load, fall back to spawning `whisper-server` |
 | Hotkey released mid-transcription | in-flight `transcribe_chunk` result discarded; warm model untouched; never inject stale text (§5, [dictation.md](dictation.md)) |
 | Re-`warm_model` same model | no-op (already warm, rule 1) |
+| Cohere model + a language outside its 14 | the option is disabled in the UI; a value set earlier (or by a per-app rule) makes `transcribe_chunk` return the "language not supported" error — never an empty paste |
+| CrispASR engine folder deleted | Cohere models show as not downloaded; downloading again reinstalls the CPU engine (the GGUF is kept if its hash matches) |
+| CPU without AVX2/FMA | the legacy CrispASR CPU build is installed |
+| Cohere GPU engine with an NVIDIA driver too old for CUDA 12.8 | CrispASR falls back to CPU on its own; dictation still works, slower |
+| Cohere 2B on CPU | works, ~4.6× real time (a 14 s phrase takes ~3 s); the GPU engine is recommended |
+| Cohere auto-detect on very short speech | may pick the wrong language; pinning the dictation language is recommended |
 
 ---
 
 ## 8. Testing Checklist
 
 - **Rust** (`cargo test`, no I/O — pure helpers only):
-  - [ ] `model_url` / `model_filename` — known ids map to the HF URL + `ggml-<id>.bin`; unknown → `None` (lifted Toolzy tests).
+  - [ ] `stt_catalog::model_def` — known ids map to their registry file + HF URL + pinned SHA-256; unknown → `None` (moved from `stt.rs`).
   - [ ] `inference_fields` — **always** emits `temperature=0.0` + `temperature_inc=0.0` (fallback-ladder kill) (+ optional forced `language`), regardless of language/model; Silero VAD on and stateless per-utterance recognition supply the rest of the policy (rules 7–8).
   - [ ] `nvidia_present` / `find_file` — driver detection + locating the CUDA exe/DLLs in an extracted archive (lifted Toolzy tests).
   - [ ] each `Err(String)` path: unknown model, model-not-downloaded, VAD-not-downloaded, no-model-loaded.
   - [ ] warm-state transitions where pure: warm → re-warm same model is a no-op; warm different model reloads; `unload` → not-loaded.
+  - [ ] `stt_catalog` — registry consistency, Cohere entries, recommended = small, language check, bias = Whisper only, Cohere offered on Windows only.
+  - [ ] `crispasr` — asset pinning + legacy fallback, server args incl. VAD tuning, request fields never carry a prompt, `parse_text` turns line breaks into spaces, health URL/timeouts.
+  - [ ] `stt` — `pick_crisp_exe` prefers CUDA, `copy_engine_files` installs exe + DLLs only, a Cohere model needs the engine to count as downloaded.
 - **Manual / runtime** (needs mic, a downloaded model, and a real focused app):
   - [ ] happy path: hotkey → speak → text appears at cursor (pt-BR **and** English).
   - [ ] warm model: second utterance shows **no** model-reload delay (warm, not cold).
@@ -244,6 +269,10 @@ Hub/onboarding (model lifecycle):
   - [ ] model download gate shows progress; interrupting leaves no partial model.
   - [ ] CUDA engine: with NVIDIA + engine installed, a `large-v3-turbo`/`large-v3` utterance is markedly faster than CPU; without NVIDIA, CPU serves transparently.
   - [ ] silence / no-speech press → nothing injected (no hallucinated text).
+  - [ ] Cohere Nano and 2B dictation in pt-BR and English.
+  - [ ] unsupported languages are disabled in the UI for a Cohere model, and a forced one returns the error.
+  - [ ] Cohere GPU engine download, then re-warm uses the CUDA build.
+  - [ ] Models view scores (rule 19): Cohere Transcribe 2 shows precision 10; Small shows lightness 10; installing a GPU engine raises that family's speed (and overall) score; estimated scores show "≈"; the legend lists the four bands and the 60/20/20 weights.
 
 ---
 
@@ -255,4 +284,9 @@ Hub/onboarding (model lifecycle):
 - **Translation into Portuguese / non-English targets** — Whisper's `translate` task is English-only; faithful X→pt needs a separate MT engine (license-incompatible options aside). Dictation transcribes the spoken language; it does not translate.
 - **Non-NVIDIA GPU** (AMD/Intel via Vulkan) — only the NVIDIA CUDA engine is offered; CPU serves everyone else.
 - **Speaker diarization** ("who spoke when") — single-speaker dictation only.
-- **macOS / Linux engine builds** — Windows x64 only for v1 ([ADR-011](architecture.md#adr-011-windows-only-v1)); deferred.
+- **macOS / Linux engine builds** — Windows x64 only for v1 ([ADR-011](architecture.md#adr-011-windows-only-v1-deliberate)); deferred.
+- **Cohere on macOS** — needs a pinned, tested macOS CrispASR build; until then macOS keeps Whisper ([ADR-012](architecture.md#adr-012-cohere-transcribe-2-via-a-crispasr-sidecar-second-stt-engine)).
+- **Vulkan / AMD for Cohere** — the Cohere GPU engine is the NVIDIA CUDA build only.
+- **`el` / `vi` in the picker** — Cohere supports them, but they are not yet in MIA's language picker.
+- **`--transcript-mode clean`** — Cohere output stays verbatim; cleanup is MIA's job ([Rule 18](#3-business-rules)).
+- **Dictionary bias for Cohere** — the model has no prompt input, so no bias prompt is built for it.

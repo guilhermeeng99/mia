@@ -5,6 +5,7 @@
   export interface SelectOption {
     value: string;
     label: string;
+    disabled?: boolean;
   }
 
   interface Props {
@@ -85,11 +86,13 @@
       class:mb-1={placement === "top"}
     >
       {#each options as opt (opt.value)}
-        <li role="option" aria-selected={opt.value === value}>
+        <li role="option" aria-selected={opt.value === value} aria-disabled={opt.disabled ? "true" : undefined}>
           <button
             type="button"
-            onclick={() => select(opt.value)}
+            disabled={opt.disabled}
+            onclick={() => !opt.disabled && select(opt.value)}
             class="w-full px-4 py-2.5 text-left text-body-lg text-charcoal hover:bg-canvas
+                   disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent
                    {opt.value === value ? 'bg-canvas font-bold' : ''}"
           >
             {opt.label}

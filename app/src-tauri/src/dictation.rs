@@ -221,7 +221,7 @@ pub fn build_result(
 // summary. The recording indicator is the tray icon (tray::reflect_phase), so this
 // path drives no live waveform; the DictationEvent::Level channel variant stays
 // available for a future main-window meter but is unused here. The anti-hallucination
-// VAD is applied by whisper-server at transcription time.
+// VAD is applied by the speech engine (whisper-server or CrispASR) at transcription time.
 
 fn today_days() -> i64 {
     (crate::persist::now_secs() / 86_400) as i64
@@ -491,7 +491,13 @@ fn run_dictation_tail(
     // Snapshot the dictionary once: its bias terms become Whisper's initial prompt
     // (spelling nudge) AND the post-STT replacement set (custom-dictionary.md).
     let (entries, dsettings) = dict.snapshot()?;
-    let bias = crate::dictionary::build_bias_prompt(&entries, &dsettings);
+    // Only Whisper reads an initial prompt; with a Cohere model the dictionary works
+    // through the post-transcript replacement alone (custom-dictionary.md Rule 13).
+    let bias = if crate::stt_catalog::model_supports_bias(&s.model.model) {
+        crate::dictionary::build_bias_prompt(&entries, &dsettings)
+    } else {
+        String::new()
+    };
     let raw = match crate::stt::transcribe_chunk(
         &stt_state,
         &samples,

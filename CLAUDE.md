@@ -1,7 +1,7 @@
 # MIA — Project Conventions
 
-> **Status**: Phases 0, 1, and 3 **code-complete**; core loop validated on Windows (PTT → capture → server-side Silero-VAD-gated warm STT → cleanup → inject, pt-BR + English, with a **user-selectable recording indicator** — `hud.indicator`: the floating HUD overlay, a tray-icon badge (`tray::reflect_phase`), or both, chosen in the Ditado view; default both). Now also: close-to-tray, focused-target + elevated-window (UIPI) injection detection, per-app writing styles, mic-test live meter, and a mic permission-denied deep-link. A dictation session ends only on an explicit user action (hotkey release / 2nd toggle press) — never automatically on silence. Phase 4 is done: the release pipeline **mirrors Toolzy** — `release.yml` auto-bumps/tags/publishes a signed, live installer + `latest.json` on every push to `main` (both signing secrets set); signed releases are live (see GitHub Releases for the latest). App icons/branding now ship — the supplied logo was rasterized into the full icon set. Phase 2 (AI Command Mode / Polish) is **descoped** by product decision — MIA stays a faithful dictation tool. The Hub UI was redesigned from the old blue "Calm Focus" look to the **"Blush Playground" (Lpalo)** design system — blush canvas, Alfa Slab One + Manrope, 2px charcoal outlines (no shadows/gradients), pill controls — and restructured from a single column into a **sidebar + per-view shell** (`Hub.svelte` + `lib/components/views/`). See [`docs/specs/design-system.md`](docs/specs/design-system.md) and [`docs/ROADMAP.md`](docs/ROADMAP.md).
-> **Last updated**: 2026-06-04
+> **Status**: Phases 0, 1, and 3 **code-complete**; core loop validated on Windows (PTT → capture → server-side Silero-VAD-gated warm STT → cleanup → inject, pt-BR + English, with a **user-selectable recording indicator** — `hud.indicator`: the floating HUD overlay, a tray-icon badge (`tray::reflect_phase`), or both, chosen in the Ditado view; default both). Now also: close-to-tray, focused-target + elevated-window (UIPI) injection detection, per-app writing styles, mic-test live meter, and a mic permission-denied deep-link. A dictation session ends only on an explicit user action (hotkey release / 2nd toggle press) — never automatically on silence. Phase 4 is done: the release pipeline **mirrors Toolzy** — `release.yml` auto-bumps/tags/publishes a signed, live installer + `latest.json` on every push to `main` (both signing secrets set); signed releases are live (see GitHub Releases for the latest). App icons/branding now ship — the supplied logo was rasterized into the full icon set. Phase 2 (AI Command Mode / Polish) is **descoped** by product decision — MIA stays a faithful dictation tool. The Hub UI was redesigned from the old blue "Calm Focus" look to the **"Blush Playground" (Lpalo)** design system — blush canvas, Alfa Slab One + Manrope, 2px charcoal outlines (no shadows/gradients), pill controls — and restructured from a single column into a **sidebar + per-view shell** (`Hub.svelte` + `lib/components/views/`). See [`docs/specs/design-system.md`](docs/specs/design-system.md) and [`docs/ROADMAP.md`](docs/ROADMAP.md). Optional **Cohere Transcribe 2** models (Nano + 2B) now run on a second warm sidecar, CrispASR, downloaded on demand (ADR-012); Whisper stays the default.
+> **Last updated**: 2026-12-08
 > **Environment**: desktop (Windows, native)
 
 Free, open-source, **privacy-first, local** voice-to-text **dictation** app for **Windows**.
@@ -53,6 +53,8 @@ app/
       audio.rs         #   cpal mic capture (16 kHz mono PCM)
       vad.rs           #   Silero VAD endpointing
       stt.rs           #   warm whisper (whisper-server sidecar = MVP default; whisper-rs in-process later)
+      stt_catalog.rs   #   model registry (Whisper + Cohere families), languages, bias support
+      crispasr.rs      #   CrispASR sidecar for Cohere Transcribe 2 (args, request fields, parser, pinned assets)
       cleanup.rs       #   deterministic rule-based cleanup (fillers, spoken punctuation, …)
       inject.rs        #   Windows text injection (enigo SendInput + arboard clipboard fallback)
       hotkey.rs        #   global push-to-talk (tauri-plugin-global-shortcut)
@@ -148,8 +150,8 @@ Rules:
 | Shell | Tauri 2 (Rust) + OS WebView2 |
 | UI | Svelte 5 (runes) + TypeScript (`strict`) + Vite |
 | Styling | Tailwind CSS v4 (tokens in a single `@theme` block) |
-| STT engine | `whisper.cpp` — warm `whisper-server` sidecar (MVP default, cmake-free); `whisper-rs` in-process (later optimization) |
-| Models | OpenAI Whisper (MIT), fetched on demand from Hugging Face; small CPU build bundled |
+| STT engine | `whisper.cpp` — warm `whisper-server` sidecar (MVP default, cmake-free); `whisper-rs` in-process (later optimization); optional **Cohere Transcribe 2** on a warm CrispASR sidecar (on demand, ADR-012) |
+| Models | OpenAI Whisper (MIT), fetched on demand from Hugging Face; small CPU build bundled; Cohere Transcribe 2 / Nano GGUF (Apache-2.0), on demand |
 | GPU | optional NVIDIA **CUDA** engine downloaded on demand (~7–10× faster) |
 | Anti-hallucination | Silero VAD + greedy (temperature 0) + temperature_inc 0 (disables the fallback ladder) + independent per-request `/inference` (no cross-utterance context) — whisper-server, not whisper-cli flags |
 | Audio capture | `cpal` (16 kHz mono PCM) |

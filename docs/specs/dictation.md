@@ -34,7 +34,7 @@ timing, cancellation, and failure flow* across them.
   the old file-transcription shape.
 - **Faithful, not creative, by default** — the always-on path is STT → deterministic cleanup →
   inject. No LLM is on the hot path; AI Command Mode / Polish ([ai-commands.md](ai-commands.md)) is
-  Phase 2 and opt-in ([ADR-008](architecture.md#adr-008-hybrid-text-intelligence)).
+  Phase 2 and opt-in ([ADR-008](architecture.md#adr-008-hybrid-text-intelligence--deterministic-cleanup-phase-1--optional-local-llm-phase-2)).
 - **Audio stays in RAM** — captured PCM is held in memory and discarded after transcription; it is
   never written to disk ([ADR-001](architecture.md#adr-001-native-on-device-privacy-first)).
 - **Inject at the live cursor; no target picker** — text goes to whatever window currently has
@@ -370,11 +370,11 @@ Transitions:
   ([../ROADMAP.md](../ROADMAP.md)).
 - **Wake word ("Hey MIA") / always-on listening** — only explicit hotkey/tray triggers in v1; Phase 5.
 - **AI Command Mode & Polish** — voice editing and LLM rewriting are Phase 2 and opt-in, off the
-  hot path ([ai-commands.md](ai-commands.md), [ADR-008](architecture.md#adr-008-hybrid-text-intelligence)).
+  hot path ([ai-commands.md](ai-commands.md), [ADR-008](architecture.md#adr-008-hybrid-text-intelligence--deterministic-cleanup-phase-1--optional-local-llm-phase-2)).
 - **GPU keep-warm sub-second** target — Phase 5; CUDA engine itself ships in Phase 4
   ([speech-to-text.md](speech-to-text.md)).
 - **Target-window selection / smart per-app behavior** — injects at the live cursor only; per-app
   writing styles are Phase 3 ([custom-dictionary.md](custom-dictionary.md), [snippets.md](snippets.md)).
 - **File-transcription mode** — MIA is live-only; a future batch/file path would use ffmpeg
   preprocessing plus the same Whisper registry/download policy ([../ROADMAP.md](../ROADMAP.md)).
-- **macOS / Linux** — Windows-only v1 ([ADR-011](architecture.md#adr-011-windows-only-v1)).
+- **macOS / Linux** — Windows-only v1 ([ADR-011](architecture.md#adr-011-windows-only-v1-deliberate)).

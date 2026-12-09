@@ -1,7 +1,7 @@
 # Architecture & Decision Records
 
 > **Status**: Phases 0/1/3 code-complete and validated on Windows; Phase 4 (polish & distribution — signed auto-update + on-demand CUDA + release pipeline) done with signed releases live; Phase 2 (AI) descoped by product decision; ADRs accepted
-> **Last updated**: 2026-05-30
+> **Last updated**: 2026-12-08
 > **Environment**: desktop (Windows, native)
 > Cross-cutting design + the rationale (ADRs) behind the big choices. Feature-level contracts
 > live in sibling specs (see the [file list](#cross-references)); start new ones from
@@ -137,6 +137,9 @@ for the active model registry/download/GPU contract.
 - ✅ Reuses Toolzy's proven model registry, download, and parser code.
 - ⚠️ Whisper's failure mode is **hallucination** (inventing/looping text over silence/noise);
   fixed anti-hallucination defaults are mandatory ([ADR-007](#adr-007-on-demand-model-download--cpu-bundled--optional-cuda-engine)).
+
+**Amendment (2026-12-08).** Whisper stays the default engine. Cohere Transcribe 2 is offered as an
+optional second engine through a CrispASR sidecar — see [ADR-012](#adr-012-cohere-transcribe-2-via-a-crispasr-sidecar-second-stt-engine).
 
 ### ADR-004: Warm/resident STT for live dictation
 **Status:** Accepted · 2026-05-28
@@ -384,6 +387,56 @@ keeps the door open for future per-OS backends without restructuring the engine.
 support, and releases now ship a `.dmg` beside the Windows installer. Windows stays the
 primary, fully supported platform; macOS gaps (no notarization, Accessibility/TCC grants that
 reset on ad-hoc-signed updates) are tracked in the ROADMAP. Linux remains out of scope.
+
+### ADR-012: Cohere Transcribe 2 via a CrispASR sidecar (second STT engine)
+**Status:** Accepted · 2026-12-08
+
+**Context.** Cohere released **Transcribe 2** (2B) and **Transcribe 2 Nano** with open weights under
+**Apache-2.0**. In Cohere's published benchmarks both have a lower word error rate than Whisper
+large-v3, and the Nano is about the size of Whisper `small`. whisper.cpp cannot run them (a different
+architecture). **CrispASR** (MIT) is a ggml-based ASR runtime with a `cohere_v2` backend, prebuilt
+Windows x64 binaries (CPU and a self-contained CUDA build), and an HTTP server whose `POST /inference`
+mirrors whisper-server's.
+
+**Decision.** Offer Cohere Transcribe 2 as an **optional second engine**; Whisper stays the default.
+- **Same warm shape ([ADR-004](#adr-004-warmresident-stt-for-live-dictation)).** CrispASR runs as a
+  resident localhost sidecar (`--server --backend cohere_v2 -m <gguf>`), loaded once; each utterance is
+  an in-memory WAV POST ([ADR-001](#adr-001-native-on-device-privacy-first)). Readiness is
+  `GET /health` = 200 (it answers 503 while the model loads).
+- **Same anti-hallucination gate ([ADR-007](#adr-007-on-demand-model-download--cpu-bundled--optional-cuda-engine)).**
+  The same Silero VAD file is passed (`--vad --vad-model`, 2000 ms minimum silence, 400 ms pad);
+  decoding is greedy (cohere_v2's only mode); requests are stateless; `--transcript-mode verbatim`
+  keeps the transcript faithful and leaves filler removal to MIA's deterministic cleanup
+  ([ADR-008](#adr-008-hybrid-text-intelligence--deterministic-cleanup-phase-1--optional-local-llm-phase-2)).
+- **On demand, pinned, verified.** Nothing is bundled. Downloading a Cohere model also fetches the
+  CrispASR **CPU** build (~10 MB; the AVX2+FMA build, or the legacy build on older CPUs) from the pinned
+  **v0.8.57** release, SHA-256 checked. On NVIDIA, a separate **Cohere GPU engine** button fetches the
+  self-contained CUDA 12.8 build (~800 MB), preferred once installed.
+- **Capabilities are explicit.** The registry (`stt_catalog.rs`) tags every model with its family.
+  Cohere understands **14 languages** (ar, de, el, en, es, fr, it, ja, ko, nl, pl, pt, vi, zh); any
+  other code makes it return an empty transcript with HTTP 200, so the engine refuses it before the
+  request and the UI disables the other languages while a Cohere model is active. Cohere ignores an
+  initial prompt, so the dictionary's **bias prompt is Whisper-only**; the post-transcript replacement
+  applies to every model.
+- **Windows only for now.** The macOS port keeps Whisper; Cohere models are not offered there until a
+  pinned macOS CrispASR build is tested.
+
+**Why not a Rust port / in-process.** The only Rust port (`cohere_transcribe_rs`) needs libtorch or
+MLX, has no Windows/GGUF path, and its v2 support is unpublished. CrispASR's prebuilt server fits the
+existing sidecar machinery with no new crate and no build toolchain.
+
+**Consequences.**
+- ✅ Better accuracy for the same footprint. Measured on a Ryzen 7 5700X3D + RTX 4070 SUPER with
+  pt-BR and English speech: the Nano transcribes ~16× faster than real time on CPU (~45× on GPU); the
+  2B ~4.6× on CPU and ~30× on GPU.
+- ✅ Whisper stays the default and the fallback; nothing changes for users who never pick Cohere.
+- ✅ Licenses stay permissive: CrispASR MIT, Cohere weights Apache-2.0, ggml MIT, OpenBLAS BSD
+  ([ADR-010](#adr-010-licensing--mit-app-permissive-deps-only)); nothing is added to the installer.
+- ⚠️ A second third-party runtime to pin and update (version + SHA-256 in `crispasr.rs`).
+- ⚠️ Fewer languages (14) and weaker auto-detection under ~4 s of speech; pinning a language helps.
+- ⚠️ The dictionary cannot bias Cohere's recognition; users add the model's spellings as spoken
+  variants instead.
+- ⚠️ The 2B model is slow on CPU; it is meant for the Cohere GPU engine.
 
 ---
 

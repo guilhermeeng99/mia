@@ -1,4 +1,4 @@
-//! Speech-to-text engine — a **warm/resident `whisper-server`** sidecar (ADR-004
+//! Speech-to-text engine — a **warm/resident sidecar**, `whisper-server` by default (ADR-004
 //! MVP default; cmake-free, reuses Toolzy's binary-fetch + download machinery).
 //! The model loads once when the server starts; each utterance is a localhost
 //! POST of in-memory PCM (never disk, ADR-001). `whisper-rs` in-process is the
@@ -6,6 +6,10 @@
 //!
 //! The registry / download / GPU-engine code follows the proven file-transcription
 //! pattern documented in `docs/specs/speech-to-text.md`, adapted to MIA's warm live path.
+//!
+//! Cohere Transcribe 2 models (ADR-012) run on a second warm sidecar, CrispASR
+//! (`crispasr.rs`); the model registry lives in `stt_catalog.rs`. Both engines share
+//! the download, integrity, spawn and lifecycle machinery below.
 
 use std::collections::HashMap;
 use std::io::{Read, Write};
@@ -23,9 +27,10 @@ use sha2::{Digest, Sha256};
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager, State};
 
-/// Hugging Face source for Whisper ggml models (one resolve URL per file).
-const HF_BASE: &str = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main";
-/// Silero VAD model — passed to `whisper-server` (`server_args` → `--vad-model`) for
+use crate::crispasr;
+use crate::stt_catalog::{self, ModelDef, ModelFamily};
+
+/// Silero VAD model — passed to the warm engine (`server_args` / `crispasr::server_args` → `--vad-model`) for
 /// server-side silence gating / anti-hallucination, NOT to `vad.rs` (which is a pure
 /// probability-fed state machine that loads no model). Same `.bin` Toolzy fetches.
 const VAD_FILENAME: &str = "ggml-silero-v6.2.0.bin";
@@ -39,25 +44,6 @@ const GPU_URL: &str =
     "https://github.com/ggml-org/whisper.cpp/releases/download/v1.8.4/whisper-cublas-12.4.0-bin-x64.zip";
 const GPU_SHA256: &str = "b07cff4e59831b227896018facbb6334907bf324a342c84597c44f087823d252";
 
-/// A model offered in the UI. For *dictation* the default favours latency, so the
-/// list leads with `small` (see `docs/specs/speech-to-text.md` §4).
-struct ModelDef {
-    id: &'static str,
-    label: &'static str,
-    size_mb: u32,
-    size_bytes: u64,
-    // The latency-friendly default for live dictation; the UI flags it so both the
-    // onboarding picker and the Hub stay consistent (docs/specs/onboarding.md Rule 7).
-    recommended: bool,
-}
-
-const MODELS: &[ModelDef] = &[
-    ModelDef { id: "small", label: "Small", size_mb: 466, size_bytes: 487_601_967, recommended: true },
-    ModelDef { id: "medium", label: "Medium", size_mb: 1500, size_bytes: 1_533_763_059, recommended: false },
-    ModelDef { id: "large-v3-turbo", label: "Large v3 Turbo", size_mb: 1600, size_bytes: 1_624_555_275, recommended: false },
-    ModelDef { id: "large-v3", label: "Large v3", size_mb: 3100, size_bytes: 3_095_033_483, recommended: false },
-];
-
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WhisperModel {
@@ -66,6 +52,12 @@ pub struct WhisperModel {
     size_mb: u32,
     downloaded: bool,
     recommended: bool,
+    /// Which engine runs it (`whisper` | `cohere`).
+    engine: ModelFamily,
+    /// Dictation languages it understands; `None` = any Whisper language.
+    languages: Option<Vec<String>>,
+    /// Whether the dictionary bias prompt reaches recognition (Whisper only).
+    supports_bias: bool,
 }
 
 #[derive(Serialize)]
@@ -73,6 +65,8 @@ pub struct WhisperModel {
 pub struct GpuStatus {
     gpu_present: bool,
     downloaded: bool,
+    /// The CrispASR CUDA build (Cohere GPU engine) is installed.
+    cohere_downloaded: bool,
 }
 
 #[derive(Serialize)]
@@ -95,12 +89,14 @@ pub struct DownloadProgress {
     total: Option<u64>,
 }
 
-/// The resident whisper-server process + which model it has loaded.
+/// The resident engine process (whisper-server or CrispASR) + which model it has loaded.
 struct WarmServer {
     child: Child,
     port: u16,
     model: String,
     gpu: bool,
+    /// Which engine this process is — picks request fields and parser.
+    family: ModelFamily,
 }
 
 impl Drop for WarmServer {
@@ -122,30 +118,6 @@ pub struct SttState {
 // ─────────────────────────────────────────────────────────────────────────────
 // Pure helpers (cargo-tested)
 // ─────────────────────────────────────────────────────────────────────────────
-
-/// `ggml-<id>.bin` for a known model id, else `None`.
-fn model_def(id: &str) -> Option<&'static ModelDef> {
-    MODELS.iter().find(|m| m.id == id)
-}
-
-fn model_filename(id: &str) -> Option<String> {
-    model_def(id).map(|_| format!("ggml-{id}.bin"))
-}
-
-/// Hugging Face resolve URL for a known model id, else `None`.
-fn model_url(id: &str) -> Option<String> {
-    model_filename(id).map(|f| format!("{HF_BASE}/{f}"))
-}
-
-fn model_sha256(id: &str) -> Option<&'static str> {
-    match id {
-        "small" => Some("1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b"),
-        "medium" => Some("6c14d5adee5f86394037b4e4e8b59f1673b6cee10e3cf0b11bbdbee79c156208"),
-        "large-v3-turbo" => Some("1fc70f774d38eb169993ac391eea357ef47c88757ef72ee5943879b7e8e2bc69"),
-        "large-v3" => Some("64d182b440b98d5203c4f9bd541544d84c605196c4f7b845dfa11fb23594d1e2"),
-        _ => None,
-    }
-}
 
 /// Encode mono/stereo 16-bit PCM as a canonical 44-byte-header WAV (what Whisper
 /// wants). Kept in memory — the buffer never touches disk (ADR-001).
@@ -256,6 +228,18 @@ fn inference_fields(language: Option<&str>, prompt: Option<&str>) -> Vec<(String
     f
 }
 
+/// Per-request `/inference` fields for the engine that serves `family`.
+fn request_fields(
+    family: ModelFamily,
+    language: Option<&str>,
+    prompt: Option<&str>,
+) -> Vec<(String, String)> {
+    match family {
+        ModelFamily::Whisper => inference_fields(language, prompt),
+        ModelFamily::Cohere => crispasr::inference_fields(language),
+    }
+}
+
 /// Extract the transcript from a whisper-server JSON reply (`{"text": "..."}`);
 /// falls back to the raw body if it isn't the expected JSON.
 ///
@@ -280,10 +264,20 @@ fn models_dir(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(app.path().app_data_dir().map_err(|e| e.to_string())?.join("models"))
 }
 
+/// Registry entry for a model this OS offers; anything else is refused up front, so a
+/// stale setting can never fetch or start an engine build made for another OS.
+fn offered_def(model: &str) -> Result<&'static ModelDef, String> {
+    let def = stt_catalog::model_def(model).ok_or_else(|| format!("unknown model: {model}"))?;
+    if stt_catalog::is_offered(def) {
+        Ok(def)
+    } else {
+        Err(format!("model not available on this system: {model}"))
+    }
+}
+
 fn require_model(app: &AppHandle, model: &str) -> Result<PathBuf, String> {
-    let def = model_def(model).ok_or_else(|| format!("unknown model: {model}"))?;
-    let filename = format!("ggml-{}.bin", def.id);
-    let path = models_dir(app)?.join(filename);
+    let def = stt_catalog::model_def(model).ok_or_else(|| format!("unknown model: {model}"))?;
+    let path = models_dir(app)?.join(def.file);
     // The download path verifies SHA-256 before publishing the final file. The warm
     // path must start immediately at app startup, so avoid hashing multi-GB models here.
     if file_matches_size(&path, def.size_bytes) {
@@ -333,11 +327,20 @@ fn file_matches_size(path: &Path, expected: u64) -> bool {
     std::fs::metadata(path).map(|m| m.len() == expected).unwrap_or(false)
 }
 
-fn valid_downloaded_model(dir: &Path, id: &str) -> bool {
-    let Some(model) = model_def(id) else {
+/// A Whisper model needs no extra engine; a Cohere model needs a CrispASR build.
+fn engine_installed_for(family: ModelFamily, crisp_ready: bool) -> bool {
+    family == ModelFamily::Whisper || crisp_ready
+}
+
+/// A model is usable when its file and the Silero VAD have the expected size and,
+/// for a Cohere model, a CrispASR build is installed (`crisp_ready`).
+fn valid_downloaded_model(dir: &Path, id: &str, crisp_ready: bool) -> bool {
+    let Some(model) = stt_catalog::model_def(id) else {
         return false;
     };
-    file_matches_size(&dir.join(format!("ggml-{}.bin", model.id)), model.size_bytes)
+    let engine_ok = engine_installed_for(model.family, crisp_ready);
+    engine_ok
+        && file_matches_size(&dir.join(model.file), model.size_bytes)
         && file_matches_size(&dir.join(VAD_FILENAME), VAD_SIZE_BYTES)
 }
 
@@ -357,13 +360,9 @@ fn remove_invalid_file(path: &Path, expected: &str) -> Result<bool, String> {
 /// interrupted download leaves no half file. Blocking — run off the async runtime.
 /// (Lifted from Toolzy's `transcription.rs`, ureq 3.)
 ///
-/// SECURITY (deep-review, owner-gated): downloads carry NO content-integrity check.
-/// TLS protects transit, but a compromised HF/GitHub mirror or a CA-trusted MITM could
-/// substitute a tampered file. This is low-risk for the model `.bin` (data) but higher
-/// for the CUDA engine zip (executable DLLs loaded in-process — see `install_gpu_engine`).
-/// HARDENING: pin an expected SHA-256 per artifact (from the upstream whisper.cpp release
-/// notes) and verify the `.part` before the final rename, rejecting on mismatch. Deferred
-/// because it needs the owner to supply/maintain the trusted hashes.
+/// Integrity: every download is verified against a pinned SHA-256 on the `.part`
+/// file before the final rename (speech-to-text.md Rule 11), so a tampered or
+/// truncated file is never published.
 fn download_file(
     url: &str,
     dest: &Path,
@@ -413,7 +412,12 @@ fn download_file(
         let _ = std::fs::remove_file(&part);
         return Err("download cancelled".into());
     }
-    verify_file_sha256(&part, expected_sha256)?;
+    // A mismatched file is never kept: the next attempt starts clean instead of leaving
+    // a multi-GB unverified `.part` behind.
+    if let Err(e) = verify_file_sha256(&part, expected_sha256) {
+        let _ = std::fs::remove_file(&part);
+        return Err(e);
+    }
     std::fs::rename(&part, dest).map_err(|e| e.to_string())
 }
 
@@ -421,16 +425,25 @@ fn download_file(
 #[tauri::command]
 pub fn list_whisper_models(app: AppHandle) -> Result<Vec<WhisperModel>, String> {
     let dir = models_dir(&app)?;
-    Ok(MODELS
-        .iter()
-        .map(|m| WhisperModel {
-            id: m.id.into(),
-            label: m.label.into(),
-            size_mb: m.size_mb,
-            downloaded: valid_downloaded_model(&dir, m.id),
-            recommended: m.recommended,
-        })
+    let crisp_ready = crisp_exe(&app).is_ok();
+    Ok(stt_catalog::offered_models()
+        .map(|m| model_entry(m, &dir, crisp_ready))
         .collect())
+}
+
+/// One picker row: registry data + install state + what the model supports.
+fn model_entry(m: &ModelDef, dir: &Path, crisp_ready: bool) -> WhisperModel {
+    WhisperModel {
+        id: m.id.into(),
+        label: m.label.into(),
+        size_mb: m.size_mb,
+        downloaded: valid_downloaded_model(dir, m.id, crisp_ready),
+        recommended: m.recommended,
+        engine: m.family,
+        languages: stt_catalog::supported_languages(m.family)
+            .map(|codes| codes.iter().map(|c| c.to_string()).collect()),
+        supports_bias: stt_catalog::supports_bias_prompt(m.family),
+    }
 }
 
 /// Download a model (and the small Silero VAD model once) to app-data, streaming
@@ -443,16 +456,17 @@ pub async fn download_whisper_model(
     model: String,
     on_progress: Channel<DownloadProgress>,
 ) -> Result<String, String> {
-    let url = model_url(&model).ok_or_else(|| format!("unknown model: {model}"))?;
-    let expected_sha256 =
-        model_sha256(&model).ok_or_else(|| format!("missing trusted hash for model: {model}"))?;
-    let filename = model_filename(&model).ok_or_else(|| format!("unknown model: {model}"))?;
+    let def = offered_def(&model)?;
     let dir = models_dir(&app)?;
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
 
-    let dest = dir.join(&filename);
-    let vad_path = dir.join(VAD_FILENAME);
+    let dest = dir.join(def.file);
     let dest_str = dest.to_string_lossy().into_owned();
+    let engine_dirs = if def.family == ModelFamily::Cohere {
+        Some(crisp_dirs(&app)?)
+    } else {
+        None
+    };
     let cancelled = {
         let mut downloads = stt
             .downloads
@@ -467,22 +481,8 @@ pub async fn download_whisper_model(
     };
     let cleanup_model = model.clone();
     let task_cancelled = cancelled.clone();
-    let result = tauri::async_runtime::spawn_blocking(move || -> Result<(), String> {
-        let vad_ready = remove_invalid_file(&vad_path, VAD_SHA256)?;
-        let model_ready = remove_invalid_file(&dest, expected_sha256)?;
-        if !vad_ready {
-            download_file(VAD_URL, &vad_path, None, VAD_SHA256, &task_cancelled)?;
-        }
-        if !model_ready {
-            download_file(
-                &url,
-                &dest,
-                Some(&on_progress),
-                expected_sha256,
-                &task_cancelled,
-            )?;
-        }
-        Ok(())
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        fetch_model_files(def, &dir, engine_dirs, &on_progress, &task_cancelled)
     })
     .await
     .map_err(|e| e.to_string())
@@ -499,6 +499,29 @@ pub async fn download_whisper_model(
     }
 
     Ok(dest_str)
+}
+
+/// Blocking body of `download_whisper_model`: the Silero VAD once, a CrispASR build
+/// for a Cohere model (unless one is installed), then the model itself.
+fn fetch_model_files(
+    def: &ModelDef,
+    dir: &Path,
+    engine_dirs: Option<(PathBuf, PathBuf)>,
+    progress: &Channel<DownloadProgress>,
+    cancelled: &AtomicBool,
+) -> Result<(), String> {
+    let vad_path = dir.join(VAD_FILENAME);
+    if !remove_invalid_file(&vad_path, VAD_SHA256)? {
+        download_file(VAD_URL, &vad_path, None, VAD_SHA256, cancelled)?;
+    }
+    if let Some((cpu_dir, cuda_dir)) = engine_dirs {
+        ensure_crisp_engine(&cpu_dir, &cuda_dir, cancelled)?;
+    }
+    let dest = dir.join(def.file);
+    if !remove_invalid_file(&dest, def.sha256)? {
+        download_file(def.url, &dest, Some(progress), def.sha256, cancelled)?;
+    }
+    Ok(())
 }
 
 #[tauri::command]
@@ -523,7 +546,7 @@ pub fn delete_whisper_model(
     stt: State<'_, SttState>,
     model: String,
 ) -> Result<(), String> {
-    let filename = model_filename(&model).ok_or_else(|| format!("unknown model: {model}"))?;
+    let def = stt_catalog::model_def(&model).ok_or_else(|| format!("unknown model: {model}"))?;
     {
         let downloads = stt
             .downloads
@@ -544,7 +567,7 @@ pub fn delete_whisper_model(
         }
     }
 
-    let path = models_dir(&app)?.join(filename);
+    let path = models_dir(&app)?.join(def.file);
     let part = path.with_extension("part");
     if part.exists() {
         std::fs::remove_file(&part).map_err(|e| format!("failed to delete partial model: {e}"))?;
@@ -605,35 +628,51 @@ fn extract_zip(zip: &Path, tmp: &Path) -> Result<(), String> {
     }
 }
 
-/// Copy the GPU build's `whisper-server.exe` + sibling DLLs (located by finding the
-/// server exe) into `dest`.
-fn copy_engine_files(extracted: &Path, dest: &Path) -> Result<(), String> {
-    let exe = find_file(extracted, SERVER_BIN)
-        .ok_or("whisper-server not in archive")?;
+/// Copy an engine build's executable + sibling DLLs (found by locating `exe_name`)
+/// into `dest`. DLLs first, the executable last: an interrupted copy never leaves
+/// an executable that looks installed without its DLLs.
+fn copy_engine_files(extracted: &Path, dest: &Path, exe_name: &str) -> Result<(), String> {
+    let exe = find_file(extracted, exe_name).ok_or_else(|| format!("{exe_name} not in archive"))?;
     let src = exe.parent().ok_or("bad archive layout")?;
     for entry in std::fs::read_dir(src).map_err(|e| e.to_string())?.flatten() {
         let name = entry.file_name();
-        let keep = name.to_str().is_some_and(|n| {
-            n == SERVER_BIN || n.to_ascii_lowercase().ends_with(".dll")
-        });
-        if keep {
+        let is_dll = name.to_str().is_some_and(|n| n.to_ascii_lowercase().ends_with(".dll"));
+        if is_dll {
             std::fs::copy(entry.path(), dest.join(&name)).map_err(|e| e.to_string())?;
         }
     }
+    // The executable goes in last, under a temporary name, renamed only once fully
+    // written: a crash mid-copy never leaves a truncated executable that looks installed.
+    let staged = dest.join(format!("{exe_name}.part"));
+    std::fs::copy(&exe, &staged).map_err(|e| e.to_string())?;
+    std::fs::rename(&staged, dest.join(exe_name)).map_err(|e| e.to_string())?;
     Ok(())
 }
 
-fn install_gpu_engine(dir: &Path, on_progress: &Channel<DownloadProgress>) -> Result<(), String> {
+/// Download a pinned engine zip into `dir`, verify its SHA-256, extract it and
+/// install the executable + DLLs. Shared by the whisper CUDA engine and both
+/// CrispASR builds; the zip and the extract folder are always removed.
+fn install_engine_zip(
+    dir: &Path,
+    url: &str,
+    sha256: &str,
+    exe_name: &str,
+    progress: Option<&Channel<DownloadProgress>>,
+    cancelled: &AtomicBool,
+) -> Result<(), String> {
     std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     let zip = dir.join("engine.zip");
-    let cancelled = AtomicBool::new(false);
-    download_file(GPU_URL, &zip, Some(on_progress), GPU_SHA256, &cancelled)?;
+    download_file(url, &zip, progress, sha256, cancelled)?;
     let tmp = dir.join("extract");
-    extract_zip(&zip, &tmp)?;
-    copy_engine_files(&tmp, dir)?;
+    let result = extract_zip(&zip, &tmp).and_then(|()| copy_engine_files(&tmp, dir, exe_name));
     let _ = std::fs::remove_dir_all(&tmp);
     let _ = std::fs::remove_file(&zip);
-    Ok(())
+    result
+}
+
+fn install_gpu_engine(dir: &Path, on_progress: &Channel<DownloadProgress>) -> Result<(), String> {
+    let cancelled = AtomicBool::new(false);
+    install_engine_zip(dir, GPU_URL, GPU_SHA256, SERVER_BIN, Some(on_progress), &cancelled)
 }
 
 /// Whether an NVIDIA GPU is present and whether the GPU engine is installed.
@@ -642,6 +681,7 @@ pub fn gpu_engine_status(app: AppHandle) -> Result<GpuStatus, String> {
     Ok(GpuStatus {
         gpu_present: nvidia_present(),
         downloaded: gpu_dir(&app)?.join(SERVER_BIN).exists(),
+        cohere_downloaded: crisp_dirs(&app)?.1.join(crispasr::CRISP_BIN).exists(),
     })
 }
 
@@ -665,6 +705,96 @@ pub async fn download_gpu_engine(
     // (server_exe now prefers engine-cuda/whisper-server.exe).
     let _ = unload(&stt);
     warm_model_in_background(app.clone(), settings.snapshot()?.model.model);
+    Ok(())
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// CrispASR engine (Cohere Transcribe 2, ADR-012) — downloaded on demand
+// ─────────────────────────────────────────────────────────────────────────────
+
+/// One lock per CrispASR install folder: two Cohere downloads (Nano + 2B) would share
+/// `engine-crispasr`'s `engine.zip` / `extract` paths. The CUDA folder has its own
+/// lock, so its ~800 MB download never stalls a Cohere model download.
+static CRISP_CPU_INSTALL: Mutex<()> = Mutex::new(());
+static CRISP_CUDA_INSTALL: Mutex<()> = Mutex::new(());
+
+fn install_lock(lock: &'static Mutex<()>) -> std::sync::MutexGuard<'static, ()> {
+    // A poisoned `()` lock guards no data, so keep going rather than wedge installs.
+    lock.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+/// CPU and CUDA install folders of CrispASR in app-data.
+fn crisp_dirs(app: &AppHandle) -> Result<(PathBuf, PathBuf), String> {
+    let data = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    Ok((data.join("engine-crispasr"), data.join("engine-crispasr-cuda")))
+}
+
+/// The installed CrispASR build to run: the CUDA one when present (GPU), else the
+/// CPU one. `None` when neither is installed.
+fn pick_crisp_exe(cpu_dir: &Path, cuda_dir: &Path) -> Option<(PathBuf, bool)> {
+    let cuda = cuda_dir.join(crispasr::CRISP_BIN);
+    if cuda.exists() {
+        return Some((cuda, true));
+    }
+    let cpu = cpu_dir.join(crispasr::CRISP_BIN);
+    cpu.exists().then_some((cpu, false))
+}
+
+/// CrispASR executable + whether it is the GPU build.
+fn crisp_exe(app: &AppHandle) -> Result<(PathBuf, bool), String> {
+    let (cpu_dir, cuda_dir) = crisp_dirs(app)?;
+    pick_crisp_exe(&cpu_dir, &cuda_dir)
+        .ok_or_else(|| "engine not downloaded: CrispASR (download the Cohere model again)".to_string())
+}
+
+/// Make sure a CrispASR build exists before a Cohere model is usable: keep an
+/// installed CUDA or CPU build, else fetch the CPU build that fits this processor
+/// (~10 MB; AVX2 build or the legacy one).
+fn ensure_crisp_engine(cpu_dir: &Path, cuda_dir: &Path, cancelled: &AtomicBool) -> Result<(), String> {
+    let _install = install_lock(&CRISP_CPU_INSTALL);
+    if pick_crisp_exe(cpu_dir, cuda_dir).is_some() {
+        return Ok(());
+    }
+    let asset = crispasr::cpu_asset(crispasr::host_has_avx2_fma());
+    install_engine_zip(cpu_dir, asset.url, asset.sha256, crispasr::CRISP_BIN, None, cancelled)
+}
+
+/// Download the self-contained NVIDIA build of CrispASR (~800 MB) on demand, so
+/// Cohere models run on the GPU (measured ~6x faster for the 2B model).
+#[tauri::command]
+pub async fn download_cohere_gpu_engine(
+    app: AppHandle,
+    stt: State<'_, SttState>,
+    settings: State<'_, crate::settings::SettingsState>,
+    on_progress: Channel<DownloadProgress>,
+) -> Result<(), String> {
+    if !cfg!(windows) {
+        return Err("the Cohere GPU engine is available on Windows only".into());
+    }
+    let (_, dir) = crisp_dirs(&app)?;
+    if !dir.join(crispasr::CRISP_BIN).exists() {
+        tauri::async_runtime::spawn_blocking(move || {
+            let _install = install_lock(&CRISP_CUDA_INSTALL);
+            if dir.join(crispasr::CRISP_BIN).exists() {
+                return Ok(());
+            }
+            let cancelled = AtomicBool::new(false);
+            let asset = &crispasr::CUDA_ASSET;
+            install_engine_zip(&dir, asset.url, asset.sha256, crispasr::CRISP_BIN, Some(&on_progress), &cancelled)
+        })
+        .await
+        .map_err(|e| e.to_string())??;
+    }
+    // Re-warm only when the selected model is a Cohere one: its warm CPU server is
+    // dropped so the next warm-up picks the CUDA build (pick_crisp_exe prefers it).
+    // A selected Whisper model is left alone.
+    let selected = settings.snapshot()?.model.model;
+    let cohere_selected =
+        stt_catalog::model_def(&selected).is_some_and(|m| m.family == ModelFamily::Cohere);
+    if cohere_selected {
+        let _ = unload(&stt);
+        warm_model_in_background(app.clone(), selected);
+    }
     Ok(())
 }
 
@@ -751,19 +881,35 @@ fn vcredist_present() -> bool {
 fn early_exit_message(code: Option<i32>) -> String {
     match code {
         Some(STATUS_DLL_NOT_FOUND) => MISSING_VCREDIST.to_string(),
-        Some(code) => format!("whisper-server exited before it was ready (code {code})"),
-        None => "whisper-server exited before it was ready".to_string(),
+        Some(code) => format!("speech engine exited before it was ready (code {code})"),
+        None => "speech engine exited before it was ready".to_string(),
     }
 }
 
-/// Block until the server accepts TCP connections on `port`, or time out.
+/// How a freshly spawned engine signals it can serve.
+#[derive(Clone, Copy)]
+enum Readiness {
+    /// whisper-server only accepts TCP once the model is loaded.
+    TcpAccept,
+    /// CrispASR listens at once; `/health` turns 200 after the model loads.
+    Health,
+}
+
+fn engine_ready(readiness: Readiness, port: u16) -> bool {
+    match readiness {
+        Readiness::TcpAccept => TcpStream::connect(("127.0.0.1", port)).is_ok(),
+        Readiness::Health => crispasr::health_ok(port),
+    }
+}
+
+/// Block until the engine on `port` can serve, or time out.
 ///
 /// Polls the child too: a mis-linked server dies in milliseconds, so waiting out the
 /// full warm timeout (up to 5 min on `large-v3`) would bury the real cause.
-fn wait_for_server(child: &mut Child, port: u16, timeout: Duration) -> Result<(), String> {
+fn wait_for_server(child: &mut Child, port: u16, readiness: Readiness, timeout: Duration) -> Result<(), String> {
     let deadline = Instant::now() + timeout;
     while Instant::now() < deadline {
-        if TcpStream::connect(("127.0.0.1", port)).is_ok() {
+        if engine_ready(readiness, port) {
             return Ok(());
         }
         if let Ok(Some(status)) = child.try_wait() {
@@ -771,7 +917,7 @@ fn wait_for_server(child: &mut Child, port: u16, timeout: Duration) -> Result<()
         }
         std::thread::sleep(Duration::from_millis(150));
     }
-    Err("whisper-server did not become ready in time".into())
+    Err("speech engine did not become ready in time".into())
 }
 
 fn warm_timeout(model: &str) -> Duration {
@@ -798,11 +944,12 @@ fn spawn_server(exe: &Path, args: &[String]) -> Result<Child, String> {
     }
     let mut child = cmd
         .spawn()
-        .map_err(|e| format!("failed to start whisper-server: {e}"))?;
+        .map_err(|e| format!("failed to start the speech engine: {e}"))?;
 
-    // Keep only whisper-server in MIA's kill-on-close job. If MIA is force-killed,
-    // Windows closes the job handle and terminates the server even though Rust
-    // destructors do not run. Unrelated updater/helper children remain untouched.
+    // Keep only the speech engine (whisper-server or CrispASR) in MIA's kill-on-close
+    // job. If MIA is force-killed, Windows closes the job handle and terminates the
+    // server even though Rust destructors do not run. Unrelated updater/helper
+    // children remain untouched.
     if let Err(error) = crate::process_tree::attach(&child) {
         let _ = child.kill();
         let _ = child.wait();
@@ -812,44 +959,90 @@ fn spawn_server(exe: &Path, args: &[String]) -> Result<Child, String> {
     Ok(child)
 }
 
-fn warm_model_inner(app: &AppHandle, state: &SttState, model: &str) -> Result<(), String> {
-    {
-        let guard = state.server.lock().map_err(|_| "stt state poisoned".to_string())?;
-        if let Some(s) = guard.as_ref() {
-            if s.model == model {
-                return Ok(()); // already warm with this model
-            }
-        }
-    }
-    let model_path = require_model(app, model)?;
+/// Everything needed to start one warm engine process.
+struct Launch {
+    exe: PathBuf,
+    args: Vec<String>,
+    gpu: bool,
+    readiness: Readiness,
+    timeout: Duration,
+}
+
+/// whisper-server launch for a Whisper model (the CUDA build when installed).
+fn whisper_launch(app: &AppHandle, def: &ModelDef, port: u16, threads: usize) -> Result<Launch, String> {
+    let model_path = require_model(app, def.id)?;
     // Silero VAD must be present too (downloaded alongside the model) — it's passed to
     // the server so recognition is VAD-gated (anti-hallucination).
     let vad_path = require_vad(app)?;
     let exe = server_exe(app)?;
     // The macOS build always runs on Metal (fetch-binaries.mjs), so it is GPU too.
     let gpu = cfg!(target_os = "macos") || exe.starts_with(gpu_dir(app)?);
+    let args = server_args(&model_path, &vad_path, port, threads);
+    Ok(Launch { exe, args, gpu, readiness: Readiness::TcpAccept, timeout: warm_timeout(def.id) })
+}
+
+/// CrispASR launch for a Cohere model (the CUDA build when installed).
+fn cohere_launch(app: &AppHandle, def: &ModelDef, port: u16, threads: usize) -> Result<Launch, String> {
+    let model_path = require_model(app, def.id)?;
+    let vad_path = require_vad(app)?;
+    let (exe, gpu) = crisp_exe(app)?;
+    let args = crispasr::server_args(&model_path, &vad_path, port, threads);
+    Ok(Launch { exe, args, gpu, readiness: Readiness::Health, timeout: crispasr::warm_timeout(def.id) })
+}
+
+/// Whether `model` would start on a GPU build right now: the CUDA build is preferred
+/// once installed (the macOS whisper build is always Metal).
+fn wants_gpu(app: &AppHandle, def: &ModelDef) -> Result<bool, String> {
+    match def.family {
+        ModelFamily::Whisper => {
+            Ok(cfg!(target_os = "macos") || server_exe(app)?.starts_with(gpu_dir(app)?))
+        }
+        ModelFamily::Cohere => Ok(crisp_exe(app)?.1),
+    }
+}
+
+/// True when the warm server already holds `model` on the wanted build (CPU/GPU).
+fn warm_matches(state: &SttState, model: &str, gpu: bool) -> Result<bool, String> {
+    let guard = state.server.lock().map_err(|_| "stt state poisoned".to_string())?;
+    Ok(guard.as_ref().is_some_and(|s| s.model == model && s.gpu == gpu))
+}
+
+/// Stop the warm server, if any, *before* spawning its replacement, so two multi-GB
+/// models never sit in RAM together.
+fn drop_warm_server(state: &SttState) -> Result<(), String> {
+    let mut guard = state.server.lock().map_err(|_| "stt state poisoned".to_string())?;
+    *guard = None;
+    Ok(())
+}
+
+fn warm_model_inner(app: &AppHandle, state: &SttState, model: &str) -> Result<(), String> {
+    let def = offered_def(model)?;
+    // Already warm with this model on the preferred build → nothing to do. A GPU engine
+    // installed meanwhile (even one that raced an in-flight warm-up) makes the builds
+    // differ, so the server restarts on the GPU build.
+    if warm_matches(state, model, wants_gpu(app, def)?)? {
+        return Ok(());
+    }
     let port = free_port()?;
     let threads = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4);
-    {
-        let mut guard = state.server.lock().map_err(|_| "stt state poisoned".to_string())?;
-        if guard.as_ref().is_some_and(|s| s.model != model) {
-            *guard = None;
-        }
-    }
-    let mut child = spawn_server(&exe, &server_args(&model_path, &vad_path, port, threads))?;
-    if let Err(e) = wait_for_server(&mut child, port, warm_timeout(model)) {
+    let launch = match def.family {
+        ModelFamily::Whisper => whisper_launch(app, def, port, threads)?,
+        ModelFamily::Cohere => cohere_launch(app, def, port, threads)?,
+    };
+    drop_warm_server(state)?;
+    let mut child = spawn_server(&launch.exe, &launch.args)?;
+    if let Err(e) = wait_for_server(&mut child, port, launch.readiness, launch.timeout) {
         let _ = child.kill();
         let _ = child.wait();
         return Err(e);
     }
-
     let mut guard = state.server.lock().map_err(|_| "stt state poisoned".to_string())?;
-    *guard = Some(WarmServer { child, port, model: model.to_string(), gpu });
+    *guard = Some(WarmServer { child, port, model: model.to_string(), gpu: launch.gpu, family: def.family });
     Ok(())
 }
 
-/// Load a model into a warm whisper-server (idempotent if already warm with the
-/// same model). Spawns the server and waits for it to accept connections.
+/// Load a model into its warm engine (whisper-server or CrispASR). Idempotent if
+/// already warm with the same model. Spawns the engine and waits until it can serve.
 pub fn warm_model(app: &AppHandle, state: &SttState, model: &str) -> Result<(), String> {
     let _loading = state.loading.lock().map_err(|_| "stt state poisoned".to_string())?;
     warm_model_inner(app, state, model)
@@ -893,23 +1086,28 @@ pub fn warm_model_in_background(app: AppHandle, model: String) {
 }
 
 /// Transcribe one endpointed utterance (16 kHz mono f32 PCM) against the warm
-/// server. In-process hot path — called by the dictation orchestrator, NOT a
-/// command, so an utterance never round-trips through the webview.
+/// engine (whisper-server or CrispASR). In-process hot path — called by the
+/// dictation orchestrator, NOT a command, so an utterance never round-trips through
+/// the webview.
 pub fn transcribe_chunk(
     state: &SttState,
     samples: &[f32],
     language: Option<&str>,
     prompt: Option<&str>,
 ) -> Result<String, String> {
-    let port = {
+    let (port, family) = {
         let guard = state.server.lock().map_err(|_| "stt state poisoned".to_string())?;
-        guard.as_ref().ok_or("no model warm")?.port
+        let warm = guard.as_ref().ok_or("no model warm")?;
+        (warm.port, warm.family)
     };
+    // Cohere returns an empty transcript (HTTP 200) for a language it was not
+    // trained on — refuse it here so the user sees why nothing was typed.
+    let language = stt_catalog::checked_language(family, language)?;
     // Single canonical rounding quantizer (audio.rs) — no truncating duplicate here.
     let pcm: Vec<i16> = samples.iter().map(|&x| crate::audio::f32_to_s16(x)).collect();
     let wav = wav_from_pcm16(&pcm, 16_000, 1);
     let boundary = "----miaformboundary";
-    let fields_owned = inference_fields(language, prompt);
+    let fields_owned = request_fields(family, language, prompt);
     let fields: Vec<(&str, &str)> =
         fields_owned.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
     let body = multipart_body(boundary, &wav, &fields);
@@ -917,13 +1115,16 @@ pub fn transcribe_chunk(
     let resp = ureq::post(inference_url(port))
         .header("Content-Type", &format!("multipart/form-data; boundary={boundary}"))
         .send(body.as_slice())
-        .map_err(|e| format!("whisper engine failed: {e}"))?;
+        .map_err(|e| format!("{} failed: {e}", family.engine_label()))?;
     let mut text = String::new();
     resp.into_body()
         .into_reader()
         .read_to_string(&mut text)
         .map_err(|e| e.to_string())?;
-    Ok(parse_inference_text(&text))
+    Ok(match family {
+        ModelFamily::Whisper => parse_inference_text(&text),
+        ModelFamily::Cohere => crispasr::parse_text(&text),
+    })
 }
 
 /// Stop the warm server and free its RAM (also runs on app exit via `Drop`).
@@ -944,6 +1145,10 @@ pub fn warm_status(state: tauri::State<'_, SttState>) -> Result<WarmStatus, Stri
         .lock()
         .map_err(|_| "stt state poisoned".to_string())?
         .clone();
+    let idle_family = target_model
+        .as_deref()
+        .and_then(stt_catalog::model_def)
+        .map_or(ModelFamily::Whisper, |m| m.family);
     let guard = state.server.lock().map_err(|_| "stt state poisoned".to_string())?;
     let warming = target_model.is_some();
     Ok(match guard.as_ref() {
@@ -952,7 +1157,7 @@ pub fn warm_status(state: tauri::State<'_, SttState>) -> Result<WarmStatus, Stri
             model: Some(s.model.clone()),
             warming,
             target_model,
-            backend: "whisperServer".into(),
+            backend: s.family.backend_name().into(),
             gpu: s.gpu,
         },
         None => WarmStatus {
@@ -960,7 +1165,7 @@ pub fn warm_status(state: tauri::State<'_, SttState>) -> Result<WarmStatus, Stri
             model: None,
             warming,
             target_model,
-            backend: "whisperServer".into(),
+            backend: idle_family.backend_name().into(),
             gpu: false,
         },
     })
@@ -969,22 +1174,6 @@ pub fn warm_status(state: tauri::State<'_, SttState>) -> Result<WarmStatus, Stri
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn model_url_and_filename_known_vs_unknown() {
-        assert_eq!(
-            model_url("large-v3").unwrap(),
-            "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3.bin"
-        );
-        assert_eq!(model_filename("small").unwrap(), "ggml-small.bin");
-        assert_eq!(
-            model_sha256("small").unwrap(),
-            "1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b"
-        );
-        assert!(model_url("nope").is_none());
-        assert!(model_filename("nope").is_none());
-        assert!(model_sha256("nope").is_none());
-    }
 
     #[test]
     fn early_exit_maps_loader_failure_to_the_vcredist_fix() {
@@ -1144,5 +1333,67 @@ mod tests {
             "chegarem ao consenso da melhor opção possível. Acho que aguenta."
         );
         assert_eq!(parse_inference_text("{\"text\":\" linha\\r\\numa\\n\"}"), "linhauma");
+    }
+
+    fn temp_dir(tag: &str) -> PathBuf {
+        let nonce = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let dir = std::env::temp_dir().join(format!("mia-stt-{tag}-{nonce}"));
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn pick_crisp_exe_prefers_cuda_then_cpu() {
+        let root = temp_dir("crisp");
+        let (cpu, cuda) = (root.join("cpu"), root.join("cuda"));
+        std::fs::create_dir_all(&cpu).unwrap();
+        std::fs::create_dir_all(&cuda).unwrap();
+        assert!(pick_crisp_exe(&cpu, &cuda).is_none());
+        std::fs::write(cpu.join(crispasr::CRISP_BIN), b"x").unwrap();
+        assert_eq!(pick_crisp_exe(&cpu, &cuda), Some((cpu.join(crispasr::CRISP_BIN), false)));
+        std::fs::write(cuda.join(crispasr::CRISP_BIN), b"x").unwrap();
+        assert_eq!(pick_crisp_exe(&cpu, &cuda), Some((cuda.join(crispasr::CRISP_BIN), true)));
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn copy_engine_files_installs_exe_and_dlls_only() {
+        let root = temp_dir("copy");
+        let src = root.join("extract").join("build");
+        let dest = root.join("dest");
+        std::fs::create_dir_all(&src).unwrap();
+        std::fs::create_dir_all(&dest).unwrap();
+        for f in ["crispasr.exe", "ggml.dll", "OpenBLAS.DLL", "crispasr-quantize.exe", "LICENSE"] {
+            std::fs::write(src.join(f), b"x").unwrap();
+        }
+        copy_engine_files(&root.join("extract"), &dest, "crispasr.exe").unwrap();
+        assert!(dest.join("crispasr.exe").exists());
+        assert!(dest.join("ggml.dll").exists());
+        assert!(dest.join("OpenBLAS.DLL").exists());
+        assert!(!dest.join("crispasr-quantize.exe").exists());
+        assert!(!dest.join("LICENSE").exists());
+        assert!(!dest.join("crispasr.exe.part").exists());
+        assert!(copy_engine_files(&root.join("extract"), &dest, "missing.exe").is_err());
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn missing_files_never_count_as_downloaded() {
+        let dir = temp_dir("valid");
+        // No files at all: never downloaded, whatever the engine state.
+        assert!(!valid_downloaded_model(&dir, "cohere-transcribe-2-nano", true));
+        assert!(!valid_downloaded_model(&dir, "small", true));
+        assert!(!valid_downloaded_model(&dir, "unknown-id", true));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn cohere_needs_the_crisp_engine_whisper_does_not() {
+        assert!(engine_installed_for(ModelFamily::Whisper, false));
+        assert!(engine_installed_for(ModelFamily::Cohere, true));
+        assert!(!engine_installed_for(ModelFamily::Cohere, false));
     }
 }

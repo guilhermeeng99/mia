@@ -1,18 +1,29 @@
 import { type Channel, invoke } from "@tauri-apps/api/core";
 
-/** A Whisper model offered in the picker; mirrors Rust `stt::WhisperModel`. */
+/** Which speech engine runs a model: the Whisper engine or the Cohere Transcribe 2 engine. */
+export type SttEngine = "whisper" | "cohere";
+
+/** A speech model offered in the picker (Whisper or Cohere); mirrors Rust `stt::WhisperModel`. */
 export interface WhisperModel {
   id: string;
   label: string;
   sizeMb: number;
   downloaded: boolean;
   recommended: boolean;
+  /** Which engine runs it. */
+  engine: SttEngine;
+  /** Dictation languages it understands; `null` means any Whisper language. */
+  languages: string[] | null;
+  /** Whether the dictionary bias prompt reaches recognition (Whisper only). */
+  supportsBias: boolean;
 }
 
 /** NVIDIA GPU presence + CUDA-engine install state; mirrors Rust `stt::GpuStatus`. */
 export interface GpuStatus {
   gpuPresent: boolean;
   downloaded: boolean;
+  /** The CrispASR CUDA build for Cohere models is installed. */
+  cohereDownloaded: boolean;
 }
 
 /** Warm-engine status for the UI; mirrors Rust `stt::WarmStatus`. */
@@ -63,6 +74,11 @@ export function gpuEngineStatus(): Promise<GpuStatus> {
 /** Download the optional NVIDIA (CUDA) engine on demand, streaming progress. */
 export function downloadGpuEngine(onProgress: Channel<DownloadProgress>): Promise<void> {
   return invoke<void>("download_gpu_engine", { onProgress });
+}
+
+/** Download the optional NVIDIA build of the Cohere engine (CrispASR, ~800 MB), streaming progress. */
+export function downloadCohereGpuEngine(onProgress: Channel<DownloadProgress>): Promise<void> {
+  return invoke<void>("download_cohere_gpu_engine", { onProgress });
 }
 
 /** Current warm-engine status (loaded model + backend + GPU flag). */

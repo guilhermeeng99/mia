@@ -186,45 +186,52 @@ const en = {
     startMinimized: "Start minimized",
     dictationSounds: "Dictation sounds",
     copyToClipboard: "Also copy to clipboard",
+    languageLimited: (model: string) =>
+      `${model} understands 14 languages; the others are turned off while it is the active model.`,
+    languageUnsupported: (model: string) =>
+      `The selected language does not work with ${model}: nothing would be typed. Pick another language or a Whisper model.`,
   },
   models: {
     title: "Models & Engine",
-    subtitle: "Download a Whisper model once, then stay 100% offline.",
-    whisperTitle: "Whisper model",
+    subtitle: "Download a speech model once, then stay 100% offline.",
+    whisperTitle: "Speech model",
     whisperSubtitle: "Downloaded on demand from Hugging Face. This is MIA's only network access.",
     activeModel: (model: string) =>
       `Active model: ${model}. Download models once and choose which one to use for future speech.`,
-    details: {
-      small: {
-        fidelity: "Basic fidelity",
-        latency: "Fastest",
-        note: "Good for quick responses; may make more mistakes in long speech or noisy rooms.",
-      },
-      medium: {
-        fidelity: "Medium fidelity",
-        latency: "Balanced",
-        note: "More faithful than Small, still viable on a good CPU.",
-      },
-      turbo: {
-        fidelity: "High fidelity",
-        latency: "Fast on NVIDIA",
-        note: "Best starting point with an NVIDIA GPU.",
-      },
-      large: {
-        fidelity: "Maximum fidelity",
-        latency: "Slowest",
-        note: "Heavier; choose when quality is worth waiting longer.",
-      },
-    },
-    defaultPill: "Default",
     selectedPrefix: "✓ ",
     downloadingModel: (progress: number) => `downloading... ${progress}%`,
     accelerationTitle: "Acceleration",
     downloadingEngine: (progress: number) => `downloading engine... ${progress}%`,
-    downloadGpu: "Download GPU engine (~435 MB)",
+    downloadGpu: "Download Whisper GPU engine (~435 MB)",
     gpuHint: "~7-10x faster; engine changes on the next speech.",
     deleteTitle: "Delete model",
     deleteMessage: (label: string) => `Delete model ${label}? You can download it again later.`,
+    languagesPill: (count: number) => `${count} languages`,
+    cohereNote:
+      "Cohere models also download the CrispASR engine (~10 MB) the first time. They understand 14 languages, and the dictionary only fixes the text after transcription.",
+    languageWarning: (language: string) =>
+      `Your dictation language (${language}) does not work with this model. Change it in Dictation.`,
+    downloadCohereGpu: "Download Cohere GPU engine (~800 MB)",
+    cohereGpuHint: "Cohere models run up to ~6x faster; the engine changes on the next speech.",
+    cohereGpuReady: "Cohere · GPU engine ready",
+    cohereGpuMissing: "Cohere · GPU engine not downloaded",
+    dictionaryBias: "dictionary ✓",
+    dictionaryAfter: "dictionary after transcription",
+    scores: {
+      precision: "Accuracy",
+      precisionShort: "accuracy",
+      speedGpu: "Speed on this PC (graphics card)",
+      speedCpu: "Speed on this PC (processor)",
+      speedShort: "speed",
+      lightness: "Lightness (download size)",
+      lightnessShort: "lightness",
+      overall: "Overall score",
+      title: (label: string, value: string, estimated: boolean) =>
+        `${label}: ${value} out of 10${estimated ? " (estimated)" : ""}`,
+      bands: ["8–10", "6–8", "4–6", "below 4"],
+      legendOverall: "circle = overall score (60% accuracy, 20% speed, 20% lightness)",
+      legendEstimated: "≈ = estimated, not measured yet",
+    },
   },
   dictionary: {
     title: "Personal dictionary",
@@ -235,6 +242,8 @@ const en = {
     disabled: "disabled",
     disable: "Disable",
     enable: "Enable",
+    biasUnavailable: (model: string) =>
+      `With ${model}, the dictionary fixes words after transcription but cannot steer recognition (that hint only works with Whisper models). Add how the model writes each word under "Spoken variants".`,
   },
   snippets: {
     title: "Snippets",
@@ -268,6 +277,7 @@ const en = {
     finalPeriod: "final period",
     noPeriod: "no period",
     noChanges: "no changes",
+    languageUnsupported: "language not supported by the current model",
   },
   history: {
     title: "History",
@@ -462,46 +472,53 @@ const pt: Messages = {
     startMinimized: "Iniciar minimizado",
     dictationSounds: "Sons de ditado",
     copyToClipboard: "Copiar também para a área de transferência",
+    languageLimited: (model: string) =>
+      `O ${model} entende 14 idiomas; os outros ficam desativados enquanto ele for o modelo ativo.`,
+    languageUnsupported: (model: string) =>
+      `O idioma escolhido não funciona com o ${model}: nada seria digitado. Escolha outro idioma ou um modelo Whisper.`,
   },
   models: {
     title: "Modelos & Motor",
-    subtitle: "Baixe um modelo Whisper uma vez. Depois, 100% offline.",
-    whisperTitle: "Modelo Whisper",
+    subtitle: "Baixe um modelo de voz uma vez. Depois, 100% offline.",
+    whisperTitle: "Modelo de voz",
     whisperSubtitle: "Baixado sob demanda do Hugging Face. Esta é a única saída de rede do MIA.",
     activeModel: (model: string) =>
       `Modelo ativo: ${model}. Baixe modelos uma vez e selecione qual usar nas próximas falas.`,
-    details: {
-      small: {
-        fidelity: "Fidelidade básica",
-        latency: "Mais rápido",
-        note: "Bom para respostas rápidas; pode errar mais em fala longa ou ambiente ruidoso.",
-      },
-      medium: {
-        fidelity: "Fidelidade média",
-        latency: "Equilibrado",
-        note: "Mais fiel que Small, ainda viável em CPU boa.",
-      },
-      turbo: {
-        fidelity: "Fidelidade alta",
-        latency: "Rápido na NVIDIA",
-        note: "Melhor ponto de partida com GPU NVIDIA.",
-      },
-      large: {
-        fidelity: "Fidelidade máxima",
-        latency: "Mais lento",
-        note: "Mais pesado; escolha quando a qualidade vale esperar mais.",
-      },
-    },
-    defaultPill: "Padrão",
     selectedPrefix: "✓ ",
     downloadingModel: (progress: number) => `baixando... ${progress}%`,
     accelerationTitle: "Aceleração",
     downloadingEngine: (progress: number) => `baixando engine... ${progress}%`,
-    downloadGpu: "Baixar engine GPU (~435 MB)",
+    downloadGpu: "Baixar engine GPU do Whisper (~435 MB)",
     gpuHint: "~7-10x mais rápido; troca de motor na próxima fala.",
     deleteTitle: "Deletar modelo",
     deleteMessage: (label: string) =>
       `Deletar o modelo ${label}? Você poderá baixar novamente depois.`,
+    languagesPill: (count: number) => `${count} idiomas`,
+    cohereNote:
+      "Os modelos Cohere também baixam o motor CrispASR (~10 MB) na primeira vez. Eles entendem 14 idiomas, e o dicionário só corrige o texto depois da transcrição.",
+    languageWarning: (language: string) =>
+      `O idioma do ditado (${language}) não funciona com este modelo. Troque na tela Ditado.`,
+    downloadCohereGpu: "Baixar motor GPU do Cohere (~800 MB)",
+    cohereGpuHint: "Modelos Cohere ficam até ~6x mais rápidos; troca de motor na próxima fala.",
+    cohereGpuReady: "Cohere · motor GPU pronto",
+    cohereGpuMissing: "Cohere · motor GPU não baixado",
+    dictionaryBias: "dicionário ✓",
+    dictionaryAfter: "dicionário só depois",
+    scores: {
+      precision: "Precisão",
+      precisionShort: "precisão",
+      speedGpu: "Velocidade neste PC (placa de vídeo)",
+      speedCpu: "Velocidade neste PC (processador)",
+      speedShort: "velocid.",
+      lightness: "Leveza (tamanho do download)",
+      lightnessShort: "leveza",
+      overall: "Nota geral",
+      title: (label: string, value: string, estimated: boolean) =>
+        `${label}: ${value} de 10${estimated ? " (estimada)" : ""}`,
+      bands: ["8 a 10", "6 a 8", "4 a 6", "abaixo de 4"],
+      legendOverall: "círculo = nota geral (60% precisão, 20% velocidade, 20% leveza)",
+      legendEstimated: "≈ = estimada, ainda não medida",
+    },
   },
   dictionary: {
     title: "Dicionário pessoal",
@@ -512,6 +529,8 @@ const pt: Messages = {
     disabled: "desligado",
     disable: "Desativar",
     enable: "Ativar",
+    biasUnavailable: (model: string) =>
+      `Com o ${model}, o dicionário corrige as palavras depois da transcrição, mas não ajuda no reconhecimento (essa dica só funciona nos modelos Whisper). Coloque em "Variantes faladas" o jeito que o modelo escreve cada palavra.`,
   },
   snippets: {
     title: "Snippets",
@@ -546,6 +565,7 @@ const pt: Messages = {
     finalPeriod: "ponto final",
     noPeriod: "sem ponto",
     noChanges: "sem alterações",
+    languageUnsupported: "idioma não suportado pelo modelo atual",
   },
   history: {
     title: "Histórico",
@@ -743,47 +763,55 @@ const es: Messages = {
     startMinimized: "Iniciar minimizado",
     dictationSounds: "Sonidos de dictado",
     copyToClipboard: "Copiar también al portapapeles",
+    languageLimited: (model: string) =>
+      `${model} entiende 14 idiomas; los demás quedan desactivados mientras sea el modelo activo.`,
+    languageUnsupported: (model: string) =>
+      `El idioma elegido no funciona con ${model}: no se escribiría nada. Elige otro idioma o un modelo Whisper.`,
   },
   models: {
     ...pt.models,
     title: "Modelos y motor",
-    subtitle: "Descarga un modelo Whisper una vez. Después, 100% offline.",
-    whisperTitle: "Modelo Whisper",
+    subtitle: "Descarga un modelo de voz una vez. Después, 100% offline.",
+    whisperTitle: "Modelo de voz",
     whisperSubtitle:
       "Descargado bajo demanda desde Hugging Face. Es la única salida de red de MIA.",
     activeModel: (model: string) =>
       `Modelo activo: ${model}. Descarga modelos una vez y elige cuál usar en próximas frases.`,
-    details: {
-      small: {
-        fidelity: "Fidelidad básica",
-        latency: "Más rápido",
-        note: "Bueno para respuestas rápidas; puede fallar más en habla larga o ambientes ruidosos.",
-      },
-      medium: {
-        fidelity: "Fidelidad media",
-        latency: "Equilibrado",
-        note: "Más fiel que Small, todavía viable en una buena CPU.",
-      },
-      turbo: {
-        fidelity: "Fidelidad alta",
-        latency: "Rápido en NVIDIA",
-        note: "Mejor punto de partida con GPU NVIDIA.",
-      },
-      large: {
-        fidelity: "Fidelidad máxima",
-        latency: "Más lento",
-        note: "Más pesado; elige cuando la calidad valga esperar más.",
-      },
-    },
-    defaultPill: "Predeterminado",
     downloadingModel: (progress: number) => `descargando... ${progress}%`,
     accelerationTitle: "Aceleración",
     downloadingEngine: (progress: number) => `descargando motor... ${progress}%`,
-    downloadGpu: "Descargar motor GPU (~435 MB)",
+    downloadGpu: "Descargar motor GPU de Whisper (~435 MB)",
     gpuHint: "~7-10x más rápido; el motor cambia en la próxima frase.",
     deleteTitle: "Eliminar modelo",
     deleteMessage: (label: string) =>
       `¿Eliminar el modelo ${label}? Podrás descargarlo de nuevo después.`,
+    languagesPill: (count: number) => `${count} idiomas`,
+    cohereNote:
+      "Los modelos Cohere también descargan el motor CrispASR (~10 MB) la primera vez. Entienden 14 idiomas y el diccionario solo corrige el texto después de la transcripción.",
+    languageWarning: (language: string) =>
+      `El idioma de dictado (${language}) no funciona con este modelo. Cámbialo en Dictado.`,
+    downloadCohereGpu: "Descargar motor GPU de Cohere (~800 MB)",
+    cohereGpuHint:
+      "Los modelos Cohere van hasta ~6x más rápido; el motor cambia en el próximo dictado.",
+    cohereGpuReady: "Cohere · motor GPU listo",
+    cohereGpuMissing: "Cohere · motor GPU no descargado",
+    dictionaryBias: "diccionario ✓",
+    dictionaryAfter: "diccionario solo después",
+    scores: {
+      precision: "Precisión",
+      precisionShort: "precisión",
+      speedGpu: "Velocidad en este PC (tarjeta gráfica)",
+      speedCpu: "Velocidad en este PC (procesador)",
+      speedShort: "velocidad",
+      lightness: "Ligereza (tamaño de la descarga)",
+      lightnessShort: "ligereza",
+      overall: "Nota general",
+      title: (label: string, value: string, estimated: boolean) =>
+        `${label}: ${value} de 10${estimated ? " (estimada)" : ""}`,
+      bands: ["8 a 10", "6 a 8", "4 a 6", "menos de 4"],
+      legendOverall: "círculo = nota general (60% precisión, 20% velocidad, 20% ligereza)",
+      legendEstimated: "≈ = estimada, aún sin medir",
+    },
   },
   dictionary: {
     ...pt.dictionary,
@@ -795,6 +823,8 @@ const es: Messages = {
     disabled: "desactivado",
     disable: "Desactivar",
     enable: "Activar",
+    biasUnavailable: (model: string) =>
+      `Con ${model}, el diccionario corrige las palabras después de la transcripción, pero no ayuda al reconocimiento (esa pista solo funciona con modelos Whisper). Añade en "Variantes habladas" cómo escribe el modelo cada palabra.`,
   },
   snippets: {
     ...pt.snippets,
@@ -830,6 +860,7 @@ const es: Messages = {
     finalPeriod: "punto final",
     noPeriod: "sin punto",
     noChanges: "sin cambios",
+    languageUnsupported: "idioma no compatible con el modelo actual",
   },
   history: {
     title: "Historial",
@@ -1026,47 +1057,55 @@ const fr: Messages = {
     startMinimized: "Démarrer en mode réduit",
     dictationSounds: "Sons de dictée",
     copyToClipboard: "Copier aussi dans le presse-papiers",
+    languageLimited: (model: string) =>
+      `${model} comprend 14 langues ; les autres sont désactivées tant qu'il est le modèle actif.`,
+    languageUnsupported: (model: string) =>
+      `La langue choisie ne fonctionne pas avec ${model} : rien ne serait saisi. Choisissez une autre langue ou un modèle Whisper.`,
   },
   models: {
     ...es.models,
     title: "Modèles et moteur",
-    subtitle: "Téléchargez un modèle Whisper une fois. Ensuite, 100% offline.",
-    whisperTitle: "Modèle Whisper",
+    subtitle: "Téléchargez un modèle vocal une fois. Ensuite, 100% offline.",
+    whisperTitle: "Modèle vocal",
     whisperSubtitle:
       "Téléchargé à la demande depuis Hugging Face. C'est le seul accès réseau de MIA.",
     activeModel: (model: string) =>
       `Modèle actif: ${model}. Téléchargez les modèles une fois et choisissez celui des prochaines phrases.`,
-    details: {
-      small: {
-        fidelity: "Fidélité basique",
-        latency: "Le plus rapide",
-        note: "Bon pour des réponses rapides; peut faire plus d'erreurs avec une parole longue ou du bruit.",
-      },
-      medium: {
-        fidelity: "Fidélité moyenne",
-        latency: "Équilibré",
-        note: "Plus fidèle que Small, encore viable sur un bon CPU.",
-      },
-      turbo: {
-        fidelity: "Fidélité élevée",
-        latency: "Rapide sur NVIDIA",
-        note: "Meilleur point de départ avec un GPU NVIDIA.",
-      },
-      large: {
-        fidelity: "Fidélité maximale",
-        latency: "Le plus lent",
-        note: "Plus lourd; à choisir quand la qualité vaut l'attente.",
-      },
-    },
-    defaultPill: "Par défaut",
     downloadingModel: (progress: number) => `téléchargement... ${progress}%`,
     accelerationTitle: "Accélération",
     downloadingEngine: (progress: number) => `téléchargement du moteur... ${progress}%`,
-    downloadGpu: "Télécharger le moteur GPU (~435 MB)",
+    downloadGpu: "Télécharger le moteur GPU Whisper (~435 MB)",
     gpuHint: "~7-10x plus rapide; le moteur change à la prochaine phrase.",
     deleteTitle: "Supprimer le modèle",
     deleteMessage: (label: string) =>
       `Supprimer le modèle ${label} ? Vous pourrez le retélécharger plus tard.`,
+    languagesPill: (count: number) => `${count} langues`,
+    cohereNote:
+      "Les modèles Cohere téléchargent aussi le moteur CrispASR (~10 Mo) la première fois. Ils comprennent 14 langues, et le dictionnaire ne corrige le texte qu'après la transcription.",
+    languageWarning: (language: string) =>
+      `La langue de dictée (${language}) ne fonctionne pas avec ce modèle. Changez-la dans Dictée.`,
+    downloadCohereGpu: "Télécharger le moteur GPU Cohere (~800 Mo)",
+    cohereGpuHint:
+      "Les modèles Cohere vont jusqu'à ~6x plus vite ; le moteur change à la prochaine dictée.",
+    cohereGpuReady: "Cohere · moteur GPU prêt",
+    cohereGpuMissing: "Cohere · moteur GPU non téléchargé",
+    dictionaryBias: "dictionnaire ✓",
+    dictionaryAfter: "dictionnaire après coup",
+    scores: {
+      precision: "Précision",
+      precisionShort: "précision",
+      speedGpu: "Vitesse sur ce PC (carte graphique)",
+      speedCpu: "Vitesse sur ce PC (processeur)",
+      speedShort: "vitesse",
+      lightness: "Légèreté (taille du téléchargement)",
+      lightnessShort: "légèreté",
+      overall: "Note globale",
+      title: (label: string, value: string, estimated: boolean) =>
+        `${label} : ${value} sur 10${estimated ? " (estimée)" : ""}`,
+      bands: ["8 à 10", "6 à 8", "4 à 6", "moins de 4"],
+      legendOverall: "cercle = note globale (60 % précision, 20 % vitesse, 20 % légèreté)",
+      legendEstimated: "≈ = estimée, pas encore mesurée",
+    },
   },
   dictionary: {
     ...es.dictionary,
@@ -1078,6 +1117,8 @@ const fr: Messages = {
     disabled: "désactivé",
     disable: "Désactiver",
     enable: "Activer",
+    biasUnavailable: (model: string) =>
+      `Avec ${model}, le dictionnaire corrige les mots après la transcription, mais n'aide pas la reconnaissance (cet indice ne fonctionne qu'avec les modèles Whisper). Ajoutez dans « Variantes parlées » la façon dont le modèle écrit chaque mot.`,
   },
   snippets: {
     ...es.snippets,
@@ -1114,6 +1155,7 @@ const fr: Messages = {
     finalPeriod: "point final",
     noPeriod: "sans point",
     noChanges: "aucun changement",
+    languageUnsupported: "langue non prise en charge par le modèle actuel",
   },
   history: {
     title: "Historique",
@@ -1307,6 +1349,10 @@ const de: Messages = {
     startMinimized: "Minimiert starten",
     dictationSounds: "Diktattöne",
     copyToClipboard: "Auch in die Zwischenablage kopieren",
+    languageLimited: (model: string) =>
+      `${model} versteht 14 Sprachen; die anderen sind deaktiviert, solange es das aktive Modell ist.`,
+    languageUnsupported: (model: string) =>
+      `Die gewählte Sprache funktioniert mit ${model} nicht: Es würde nichts getippt. Wählen Sie eine andere Sprache oder ein Whisper-Modell.`,
   },
   history: {
     title: "Verlauf",
@@ -1317,43 +1363,47 @@ const de: Messages = {
   models: {
     ...fr.models,
     title: "Modelle & Engine",
-    subtitle: "Laden Sie ein Whisper-Modell einmal herunter. Danach 100% offline.",
-    whisperTitle: "Whisper-Modell",
+    subtitle: "Laden Sie ein Sprachmodell einmal herunter. Danach 100% offline.",
+    whisperTitle: "Sprachmodell",
     whisperSubtitle:
       "Wird bei Bedarf von Hugging Face geladen. Das ist MIAs einziger Netzwerkzugriff.",
     activeModel: (model: string) =>
       `Aktives Modell: ${model}. Laden Sie Modelle einmal herunter und wählen Sie, welches für die nächsten Diktate genutzt wird.`,
-    details: {
-      small: {
-        fidelity: "Basisgenauigkeit",
-        latency: "Am schnellsten",
-        note: "Gut für schnelle Antworten; kann bei langer Sprache oder Lärm mehr Fehler machen.",
-      },
-      medium: {
-        fidelity: "Mittlere Genauigkeit",
-        latency: "Ausgewogen",
-        note: "Genauer als Small, auf guter CPU weiterhin praktikabel.",
-      },
-      turbo: {
-        fidelity: "Hohe Genauigkeit",
-        latency: "Schnell auf NVIDIA",
-        note: "Bester Startpunkt mit NVIDIA GPU.",
-      },
-      large: {
-        fidelity: "Maximale Genauigkeit",
-        latency: "Am langsamsten",
-        note: "Schwerer; wählen, wenn Qualität die Wartezeit wert ist.",
-      },
-    },
-    defaultPill: "Standard",
     downloadingModel: (progress: number) => `wird heruntergeladen... ${progress}%`,
     accelerationTitle: "Beschleunigung",
     downloadingEngine: (progress: number) => `Engine wird heruntergeladen... ${progress}%`,
-    downloadGpu: "GPU-Engine herunterladen (~435 MB)",
+    downloadGpu: "Whisper-GPU-Engine herunterladen (~435 MB)",
     gpuHint: "~7-10x schneller; Engine wechselt beim nächsten Diktat.",
     deleteTitle: "Modell löschen",
     deleteMessage: (label: string) =>
       `Modell ${label} löschen? Sie können es später erneut herunterladen.`,
+    languagesPill: (count: number) => `${count} Sprachen`,
+    cohereNote:
+      "Cohere-Modelle laden beim ersten Mal auch die CrispASR-Engine (~10 MB) herunter. Sie verstehen 14 Sprachen, und das Wörterbuch korrigiert den Text erst nach der Transkription.",
+    languageWarning: (language: string) =>
+      `Die Diktiersprache (${language}) funktioniert mit diesem Modell nicht. Ändern Sie sie unter Diktat.`,
+    downloadCohereGpu: "Cohere-GPU-Engine herunterladen (~800 MB)",
+    cohereGpuHint:
+      "Cohere-Modelle laufen bis zu ~6x schneller; die Engine wechselt beim nächsten Diktat.",
+    cohereGpuReady: "Cohere · GPU-Engine bereit",
+    cohereGpuMissing: "Cohere · GPU-Engine nicht heruntergeladen",
+    dictionaryBias: "Wörterbuch ✓",
+    dictionaryAfter: "Wörterbuch erst danach",
+    scores: {
+      precision: "Präzision",
+      precisionShort: "Präzision",
+      speedGpu: "Tempo auf diesem PC (Grafikkarte)",
+      speedCpu: "Tempo auf diesem PC (Prozessor)",
+      speedShort: "Tempo",
+      lightness: "Leichtigkeit (Downloadgröße)",
+      lightnessShort: "leicht",
+      overall: "Gesamtnote",
+      title: (label: string, value: string, estimated: boolean) =>
+        `${label}: ${value} von 10${estimated ? " (geschätzt)" : ""}`,
+      bands: ["8 bis 10", "6 bis 8", "4 bis 6", "unter 4"],
+      legendOverall: "Kreis = Gesamtnote (60 % Präzision, 20 % Tempo, 20 % Leichtigkeit)",
+      legendEstimated: "≈ = geschätzt, noch nicht gemessen",
+    },
   },
   dictionary: {
     ...fr.dictionary,
@@ -1365,6 +1415,8 @@ const de: Messages = {
     disabled: "deaktiviert",
     disable: "Deaktivieren",
     enable: "Aktivieren",
+    biasUnavailable: (model: string) =>
+      `Mit ${model} korrigiert das Wörterbuch Wörter nach der Transkription, hilft aber nicht bei der Erkennung (dieser Hinweis wirkt nur bei Whisper-Modellen). Tragen Sie unter „Gesprochene Varianten“ ein, wie das Modell jedes Wort schreibt.`,
   },
   snippets: {
     ...fr.snippets,
@@ -1401,6 +1453,7 @@ const de: Messages = {
     finalPeriod: "Schlusspunkt",
     noPeriod: "ohne Punkt",
     noChanges: "keine Änderungen",
+    languageUnsupported: "Sprache vom aktuellen Modell nicht unterstützt",
   },
 };
 
@@ -1586,6 +1639,10 @@ const it: Messages = {
     startMinimized: "Avvia ridotto a icona",
     dictationSounds: "Suoni di dettatura",
     copyToClipboard: "Copia anche negli appunti",
+    languageLimited: (model: string) =>
+      `${model} capisce 14 lingue; le altre restano disattivate finché è il modello attivo.`,
+    languageUnsupported: (model: string) =>
+      `La lingua scelta non funziona con ${model}: non verrebbe scritto nulla. Scegli un'altra lingua o un modello Whisper.`,
   },
   history: {
     title: "Cronologia",
@@ -1596,42 +1653,46 @@ const it: Messages = {
   models: {
     ...fr.models,
     title: "Modelli e motore",
-    subtitle: "Scarica un modello Whisper una volta. Poi, 100% offline.",
-    whisperTitle: "Modello Whisper",
+    subtitle: "Scarica un modello vocale una volta. Poi, 100% offline.",
+    whisperTitle: "Modello vocale",
     whisperSubtitle: "Scaricato su richiesta da Hugging Face. È l'unico accesso di rete di MIA.",
     activeModel: (model: string) =>
       `Modello attivo: ${model}. Scarica i modelli una volta e scegli quale usare nelle prossime dettature.`,
-    details: {
-      small: {
-        fidelity: "Fedeltà base",
-        latency: "Più rapido",
-        note: "Buono per risposte rapide; può sbagliare di più con parlato lungo o ambienti rumorosi.",
-      },
-      medium: {
-        fidelity: "Fedeltà media",
-        latency: "Bilanciato",
-        note: "Più fedele di Small, ancora praticabile su una buona CPU.",
-      },
-      turbo: {
-        fidelity: "Fedeltà alta",
-        latency: "Rapido su NVIDIA",
-        note: "Miglior punto di partenza con GPU NVIDIA.",
-      },
-      large: {
-        fidelity: "Fedeltà massima",
-        latency: "Più lento",
-        note: "Più pesante; scegli quando la qualità vale l'attesa.",
-      },
-    },
-    defaultPill: "Predefinito",
     downloadingModel: (progress: number) => `download... ${progress}%`,
     accelerationTitle: "Accelerazione",
     downloadingEngine: (progress: number) => `download motore... ${progress}%`,
-    downloadGpu: "Scarica motore GPU (~435 MB)",
+    downloadGpu: "Scarica motore GPU di Whisper (~435 MB)",
     gpuHint: "~7-10x più rapido; il motore cambia alla prossima dettatura.",
     deleteTitle: "Elimina modello",
     deleteMessage: (label: string) =>
       `Eliminare il modello ${label}? Potrai scaricarlo di nuovo più tardi.`,
+    languagesPill: (count: number) => `${count} lingue`,
+    cohereNote:
+      "I modelli Cohere scaricano anche il motore CrispASR (~10 MB) la prima volta. Capiscono 14 lingue e il dizionario corregge il testo solo dopo la trascrizione.",
+    languageWarning: (language: string) =>
+      `La lingua di dettatura (${language}) non funziona con questo modello. Cambiala in Dettatura.`,
+    downloadCohereGpu: "Scarica il motore GPU di Cohere (~800 MB)",
+    cohereGpuHint:
+      "I modelli Cohere vanno fino a ~6x più veloci; il motore cambia alla prossima dettatura.",
+    cohereGpuReady: "Cohere · motore GPU pronto",
+    cohereGpuMissing: "Cohere · motore GPU non scaricato",
+    dictionaryBias: "dizionario ✓",
+    dictionaryAfter: "dizionario solo dopo",
+    scores: {
+      precision: "Precisione",
+      precisionShort: "precisione",
+      speedGpu: "Velocità su questo PC (scheda video)",
+      speedCpu: "Velocità su questo PC (processore)",
+      speedShort: "velocità",
+      lightness: "Leggerezza (dimensione del download)",
+      lightnessShort: "leggerezza",
+      overall: "Nota complessiva",
+      title: (label: string, value: string, estimated: boolean) =>
+        `${label}: ${value} su 10${estimated ? " (stimata)" : ""}`,
+      bands: ["da 8 a 10", "da 6 a 8", "da 4 a 6", "sotto 4"],
+      legendOverall: "cerchio = nota complessiva (60% precisione, 20% velocità, 20% leggerezza)",
+      legendEstimated: "≈ = stimata, non ancora misurata",
+    },
   },
   dictionary: {
     ...fr.dictionary,
@@ -1643,6 +1704,8 @@ const it: Messages = {
     disabled: "disattivato",
     disable: "Disattiva",
     enable: "Attiva",
+    biasUnavailable: (model: string) =>
+      `Con ${model}, il dizionario corregge le parole dopo la trascrizione, ma non aiuta il riconoscimento (questo suggerimento funziona solo con i modelli Whisper). Aggiungi in "Varianti pronunciate" come il modello scrive ogni parola.`,
   },
   snippets: {
     ...fr.snippets,
@@ -1679,6 +1742,7 @@ const it: Messages = {
     finalPeriod: "punto finale",
     noPeriod: "senza punto",
     noChanges: "nessuna modifica",
+    languageUnsupported: "lingua non supportata dal modello attuale",
   },
 };
 
@@ -1863,46 +1927,53 @@ const ja: Messages = {
     startMinimized: "最小化して起動",
     dictationSounds: "音声入力の効果音",
     copyToClipboard: "クリップボードにもコピー",
+    languageLimited: (model: string) =>
+      `${model} は 14 言語に対応しています。このモデルを使っている間、ほかの言語は選べません。`,
+    languageUnsupported: (model: string) =>
+      `選んだ言語は ${model} では使えないため、何も入力されません。別の言語か Whisper モデルを選んでください。`,
   },
   models: {
     ...en.models,
     title: "モデルとエンジン",
-    subtitle: "Whisper モデルは一度だけダウンロードします。その後は 100% オフラインです。",
-    whisperTitle: "Whisper モデル",
+    subtitle: "音声モデルは一度だけダウンロードします。その後は 100% オフラインです。",
+    whisperTitle: "音声モデル",
     whisperSubtitle:
       "Hugging Face から必要時にダウンロードします。MIA の唯一のネットワークアクセスです。",
     activeModel: (model: string) =>
       `有効なモデル: ${model}。モデルは一度ダウンロードし、次回以降の発話で使うものを選択します。`,
-    details: {
-      small: {
-        fidelity: "基本精度",
-        latency: "最速",
-        note: "すばやい応答向け。長い発話や騒がしい環境では誤りが増える場合があります。",
-      },
-      medium: {
-        fidelity: "中程度の精度",
-        latency: "バランス型",
-        note: "Small より高精度で、良い CPU なら実用的です。",
-      },
-      turbo: {
-        fidelity: "高精度",
-        latency: "NVIDIA で高速",
-        note: "NVIDIA GPU がある場合の最初のおすすめです。",
-      },
-      large: {
-        fidelity: "最高精度",
-        latency: "最も遅い",
-        note: "重いモデルです。品質を優先できる場合に選びます。",
-      },
-    },
-    defaultPill: "既定",
     downloadingModel: (progress: number) => `ダウンロード中... ${progress}%`,
     accelerationTitle: "高速化",
     downloadingEngine: (progress: number) => `エンジンをダウンロード中... ${progress}%`,
-    downloadGpu: "GPU エンジンをダウンロード (~435 MB)",
+    downloadGpu: "Whisper GPU エンジンをダウンロード (~435 MB)",
     gpuHint: "約7-10倍高速。次の発話からエンジンが切り替わります。",
     deleteTitle: "モデルを削除",
     deleteMessage: (label: string) => `${label} モデルを削除しますか？後で再ダウンロードできます。`,
+    languagesPill: (count: number) => `${count} 言語`,
+    cohereNote:
+      "Cohere モデルは初回に CrispASR エンジン（約 10 MB）も一緒にダウンロードします。対応言語は 14 で、辞書は文字起こし後のテキストだけを修正します。",
+    languageWarning: (language: string) =>
+      `音声入力の言語（${language}）はこのモデルでは使えません。「音声入力」で変更してください。`,
+    downloadCohereGpu: "Cohere GPU エンジンをダウンロード（約 800 MB）",
+    cohereGpuHint: "Cohere モデルが最大約 6 倍高速に。次の音声入力からエンジンが切り替わります。",
+    cohereGpuReady: "Cohere · GPU エンジン準備完了",
+    cohereGpuMissing: "Cohere · GPU エンジン未ダウンロード",
+    dictionaryBias: "辞書 ✓",
+    dictionaryAfter: "辞書は後から修正のみ",
+    scores: {
+      precision: "精度",
+      precisionShort: "精度",
+      speedGpu: "このPCでの速度（グラフィックボード）",
+      speedCpu: "このPCでの速度（プロセッサー）",
+      speedShort: "速度",
+      lightness: "軽さ（ダウンロードサイズ）",
+      lightnessShort: "軽さ",
+      overall: "総合スコア",
+      title: (label: string, value: string, estimated: boolean) =>
+        `${label}：10点中 ${value}${estimated ? "（推定）" : ""}`,
+      bands: ["8〜10", "6〜8", "4〜6", "4未満"],
+      legendOverall: "円 = 総合スコア（精度60%、速度20%、軽さ20%）",
+      legendEstimated: "≈ = 推定値（未測定）",
+    },
   },
   dictionary: {
     ...en.dictionary,
@@ -1913,6 +1984,8 @@ const ja: Messages = {
     spokenVariants: "話し方のバリエーション - 任意",
     disable: "無効化",
     enable: "有効化",
+    biasUnavailable: (model: string) =>
+      `${model} では、辞書は文字起こし後に単語を修正しますが、認識そのものは補助できません（このヒントは Whisper モデルのみ）。モデルが書く表記を「話し方のバリエーション」に追加してください。`,
   },
   snippets: {
     ...en.snippets,
@@ -1947,6 +2020,7 @@ const ja: Messages = {
     finalPeriod: "句点あり",
     noPeriod: "句点なし",
     noChanges: "変更なし",
+    languageUnsupported: "現在のモデルでは使えない言語",
   },
   history: {
     title: "履歴",
@@ -2133,45 +2207,51 @@ const zh: Messages = {
     startMinimized: "启动时最小化",
     dictationSounds: "听写提示音",
     copyToClipboard: "同时复制到剪贴板",
+    languageLimited: (model: string) => `${model} 支持 14 种语言；作为当前模型时，其他语言不可选。`,
+    languageUnsupported: (model: string) =>
+      `所选语言无法用于 ${model}，不会输入任何内容。请换一种语言或使用 Whisper 模型。`,
   },
   models: {
     ...ja.models,
     title: "模型与引擎",
-    subtitle: "Whisper 模型下载一次即可，之后 100% 离线。",
-    whisperTitle: "Whisper 模型",
+    subtitle: "语音模型下载一次即可，之后 100% 离线。",
+    whisperTitle: "语音模型",
     whisperSubtitle: "按需从 Hugging Face 下载。这是 MIA 唯一的网络访问。",
     activeModel: (model: string) =>
       `当前模型: ${model}。模型只需下载一次，可选择后续语音使用的模型。`,
-    details: {
-      small: {
-        fidelity: "基础准确度",
-        latency: "最快",
-        note: "适合快速响应；长语音或嘈杂环境下可能更容易出错。",
-      },
-      medium: {
-        fidelity: "中等准确度",
-        latency: "均衡",
-        note: "比 Small 更准确，在较好的 CPU 上仍然可用。",
-      },
-      turbo: {
-        fidelity: "高准确度",
-        latency: "NVIDIA 上较快",
-        note: "有 NVIDIA GPU 时的最佳起点。",
-      },
-      large: {
-        fidelity: "最高准确度",
-        latency: "最慢",
-        note: "更重；当质量值得等待时选择。",
-      },
-    },
-    defaultPill: "默认",
     downloadingModel: (progress: number) => `正在下载... ${progress}%`,
     accelerationTitle: "加速",
     downloadingEngine: (progress: number) => `正在下载引擎... ${progress}%`,
-    downloadGpu: "下载 GPU 引擎 (~435 MB)",
+    downloadGpu: "下载 Whisper GPU 引擎 (~435 MB)",
     gpuHint: "约快 7-10 倍；下一次语音开始切换引擎。",
     deleteTitle: "删除模型",
     deleteMessage: (label: string) => `删除模型 ${label}？之后可以重新下载。`,
+    languagesPill: (count: number) => `${count} 种语言`,
+    cohereNote:
+      "Cohere 模型首次下载时还会下载 CrispASR 引擎（约 10 MB）。它们支持 14 种语言，词典只在转写后修正文本。",
+    languageWarning: (language: string) =>
+      `听写语言（${language}）无法用于此模型。请在“听写”中更改。`,
+    downloadCohereGpu: "下载 Cohere GPU 引擎（约 800 MB）",
+    cohereGpuHint: "Cohere 模型最多快约 6 倍；下次听写时切换引擎。",
+    cohereGpuReady: "Cohere · GPU 引擎已就绪",
+    cohereGpuMissing: "Cohere · GPU 引擎未下载",
+    dictionaryBias: "词典 ✓",
+    dictionaryAfter: "词典仅事后修正",
+    scores: {
+      precision: "精度",
+      precisionShort: "精度",
+      speedGpu: "本机速度（显卡）",
+      speedCpu: "本机速度（处理器）",
+      speedShort: "速度",
+      lightness: "轻量（下载大小）",
+      lightnessShort: "轻量",
+      overall: "综合评分",
+      title: (label: string, value: string, estimated: boolean) =>
+        `${label}：${value}/10${estimated ? "（估计）" : ""}`,
+      bands: ["8–10", "6–8", "4–6", "低于 4"],
+      legendOverall: "圆圈 = 综合评分（精度 60%，速度 20%，轻量 20%）",
+      legendEstimated: "≈ = 估计值，尚未测量",
+    },
   },
   dictionary: {
     ...ja.dictionary,
@@ -2182,6 +2262,8 @@ const zh: Messages = {
     spokenVariants: "口语变体 - 可选",
     disable: "停用",
     enable: "启用",
+    biasUnavailable: (model: string) =>
+      `使用 ${model} 时，词典会在转写后修正词语，但无法帮助识别（此提示仅适用于 Whisper 模型）。请在“口语变体”中添加模型写出的形式。`,
   },
   snippets: {
     ...ja.snippets,
@@ -2216,6 +2298,7 @@ const zh: Messages = {
     finalPeriod: "句号",
     noPeriod: "无句号",
     noChanges: "无更改",
+    languageUnsupported: "当前模型不支持该语言",
   },
   history: {
     title: "历史",

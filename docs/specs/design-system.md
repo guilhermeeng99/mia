@@ -264,6 +264,7 @@ the OS allows.
 - Each view is **self-contained** — it calls the typed `invoke()` wrappers itself
   (`OverviewView`, `DictationView`, `ModelsView`, and the `DictionarySection` / `SnippetsSection` /
   `PerAppSection` CRUD views). The shell owns only navigation + the update affordance.
+- **Score tiles (`ModelsView`)** — a model's 0–10 scores are 72×46 tiles (2px charcoal outline, `rounded-card`, value 15px/800 over an 11px label) plus a 64px circle in `font-display` for the overall score. Fill by band: 8–10 `bg-spring`, 6–8 `bg-seafoam`, 4–6 `bg-lemon`, below 4 `bg-pumpkin`; the value is always printed (colour is never the only signal) and an estimate carries "≈". A legend under the list names the bands.
 - Window is **resizable** (min 720×520) with a custom frameless title bar (`WindowTitleBar.svelte`). On Windows it draws its own minimize/maximize/close on the right; on macOS the native traffic lights are overlaid on the left (`titleBarStyle: "Overlay"` in `tauri.macos.conf.json`) and the custom controls are hidden.
 
 ### 8b. Floating mic HUD (frameless, always-on-top)
