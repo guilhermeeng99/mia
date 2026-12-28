@@ -1,0 +1,266 @@
+/* The story. Three layouts, one markup (docs/specs/landing-page.md, rule 5):
+   no JavaScript = stacked text; .js = one still screen per scene; .motion = one pinned stage. */
+@layer components {
+  [data-scene] {
+    position: relative;
+    padding: calc(var(--header) + 24px) var(--gutter) 24px;
+  }
+  .js .still-logo {
+    display: none;
+  }
+  .still-logo {
+    width: min(70vw, 368px);
+    height: auto;
+    margin-bottom: 32px;
+  }
+
+  h1 {
+    font-size: clamp(2.35rem, min(5.6vw, 10svh), 6rem);
+  }
+  [data-scene] h2 {
+    font-size: clamp(2.2rem, min(5.2vw, 9.6svh), 5.4rem);
+  }
+  .caption > p {
+    max-width: 34em;
+    margin-top: 16px;
+    font-size: clamp(1.03rem, 1.4vw, 1.35rem);
+  }
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-top: 26px;
+  }
+  .example {
+    margin-top: 12px;
+    font-weight: 700;
+  }
+  .systems {
+    display: grid;
+    gap: 22px;
+    margin-top: 26px;
+  }
+  .note {
+    max-width: 34em;
+    margin-top: 10px;
+    font-size: clamp(0.95rem, 1vw, 1.15rem);
+    line-height: 1.5;
+  }
+  .note b {
+    font-weight: 800;
+  }
+
+  /* With JavaScript every scene is one screen with its drawing around the text. */
+  .drawing {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+  .js [data-scene] {
+    min-height: 100svh;
+    padding: calc(var(--header) + 1.6svh) var(--gutter) max(24px, 4svh);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+  }
+  .js .caption {
+    position: relative;
+  }
+  .js .caption > p {
+    margin-inline: auto;
+    text-wrap: balance;
+  }
+  .js .actions {
+    justify-content: center;
+  }
+  /* The drawing shows these sentences word by word. */
+  .js .example {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .js [data-scene="hero"] {
+    justify-content: flex-end;
+  }
+  .js :is([data-scene="local"], [data-scene="download"]) {
+    justify-content: flex-end;
+  }
+
+  /* Words on one side, drawing on the other. */
+  @media (width >= 700px) and (min-aspect-ratio: 21/20) {
+    h1 .line {
+      display: inline;
+    }
+    .js :is([data-scene="type"], [data-scene="local"], [data-scene="download"]) {
+      justify-content: safe center;
+      text-align: left;
+    }
+    .js :is([data-scene="type"], [data-scene="local"], [data-scene="download"]) .caption > p {
+      margin-inline: 0;
+    }
+    .js [data-scene="type"] {
+      align-items: flex-start;
+    }
+    .js [data-scene="type"] .caption {
+      width: calc(39vw - var(--gutter));
+    }
+    .js :is([data-scene="local"], [data-scene="download"]) {
+      align-items: flex-end;
+    }
+    .js [data-scene="local"] .caption {
+      width: calc(39vw - var(--gutter));
+    }
+    .js [data-scene="download"] .caption {
+      width: calc(45vw - var(--gutter));
+    }
+    .js :is([data-scene="type"], [data-scene="local"], [data-scene="download"]) h2 {
+      font-size: clamp(2rem, min(4.7vw, 9svh), 5rem);
+    }
+  }
+
+  /* A short window has no room under the words, so every scene goes side by side. */
+  @media (width >= 640px) and (min-aspect-ratio: 21/20) and (height < 560px) {
+    .js [data-scene] {
+      justify-content: safe center;
+      align-items: flex-start;
+      padding-block: var(--header) 16px;
+      text-align: left;
+    }
+    .js .caption > p {
+      margin-inline: 0;
+    }
+    .js .actions {
+      justify-content: flex-start;
+    }
+    .js :is([data-scene="hero"], [data-scene="hold"], [data-scene="speak"], [data-scene="clean"]) .caption {
+      width: calc(41vw - var(--gutter));
+    }
+    .js .caption > p {
+      margin-top: 10px;
+      font-size: 1rem;
+    }
+    .js h1,
+    .js [data-scene] h2 {
+      font-size: clamp(1.8rem, 4.4vw, 2.8rem);
+    }
+    .js .systems {
+      gap: 10px;
+      margin-top: 14px;
+    }
+    .js .note {
+      margin-top: 6px;
+      font-size: 0.85rem;
+      line-height: 1.4;
+    }
+    .js .button {
+      min-height: 44px;
+    }
+  }
+
+  .motion #film {
+    height: calc((var(--film-end, 12.3) + 1) * 100svh);
+  }
+  .motion #stage {
+    position: sticky;
+    top: 0;
+    height: 100svh;
+    overflow: clip;
+  }
+  .motion [data-scene] {
+    position: absolute;
+    inset: 0;
+    min-height: 0;
+    pointer-events: none;
+  }
+  .motion .caption {
+    opacity: var(--shown, 0);
+    translate: 0 var(--shift, 0px);
+  }
+  .motion [data-scene="hero"] .caption {
+    opacity: var(--shown, 1);
+  }
+  .motion .is-shown .caption {
+    pointer-events: auto;
+  }
+
+  /* The drawing itself. Fills that change are set by the script. */
+  .ink {
+    stroke: var(--color-charcoal);
+    stroke-linejoin: round;
+  }
+  .line {
+    fill: none;
+  }
+  .fill-mint {
+    fill: var(--color-logo-mint);
+  }
+  .fill-orange {
+    fill: var(--color-logo-orange);
+  }
+  .fill-butter {
+    fill: var(--color-logo-butter);
+  }
+  .stand,
+  .stand-line {
+    fill: none;
+    stroke: var(--color-logo-mint);
+    stroke-linecap: round;
+  }
+  .stand-line {
+    stroke: var(--color-charcoal);
+  }
+  .word {
+    fill: var(--color-charcoal);
+    font-family: var(--font-body);
+    font-weight: 800;
+    text-anchor: middle;
+  }
+  .word-end {
+    text-anchor: end;
+  }
+  .label {
+    fill: var(--color-charcoal);
+    font-family: var(--font-body);
+    font-weight: 700;
+  }
+  .key-label {
+    font-family: var(--font-display);
+    font-weight: 400;
+  }
+  .caret {
+    fill: var(--color-logo-orange);
+  }
+  /* Contrast themes bring their own two colours: every shape is an outline, every word is text. */
+  @media (forced-colors: active) {
+    .drawing,
+    .fallen {
+      forced-color-adjust: none;
+    }
+    .ink,
+    .fallen .ink {
+      fill: Canvas;
+      stroke: CanvasText;
+    }
+    .ink.line {
+      fill: none;
+    }
+    .stand {
+      stroke: Canvas;
+    }
+    .stand-line {
+      stroke: CanvasText;
+    }
+    .word,
+    .label {
+      fill: CanvasText;
+    }
+    .caret {
+      fill: Highlight;
+    }
+  }
+}

@@ -1,0 +1,13 @@
+/* Self-hosted Latin subsets, so opening the page contacts no third party. */
+@font-face {
+  font-family: "Alfa Slab One";
+  font-weight: 400;
+  font-display: swap;
+  src: url("@fontsource/alfa-slab-one/files/alfa-slab-one-latin-400-normal.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Manrope Variable";
+  font-weight: 200 800;
+  font-display: swap;
+  src: url("@fontsource-variable/manrope/files/manrope-latin-wght-normal.woff2") format("woff2");
+}

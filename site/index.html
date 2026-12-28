@@ -3,295 +3,240 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <link rel="icon" type="image/png" href="./favicon.png" />
-    <title>MIA — local, private voice dictation for Windows</title>
+    <title>MIA: hold a key, talk, and your words are typed</title>
     <meta
       name="description"
-      content="MIA is a free, open-source Windows app for local voice dictation. Press push-to-talk, speak, and MIA types polished text at your cursor in any app — no cloud, no account, no server. Your voice never leaves your device."
+      content="MIA is a free, open-source app for voice dictation on Windows and macOS. Hold a key and talk, and clean text appears at your cursor in the app you are using. Your voice never leaves your computer."
     />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Alfa+Slab+One&family=Manrope:wght@400;500;700;800&display=swap"
-      rel="stylesheet"
+    <link rel="canonical" href="https://guilhermeeng99.github.io/mia/" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="icon" type="image/png" href="/favicon.png" />
+    <meta property="og:title" content="MIA: your voice, your machine" />
+    <meta
+      property="og:description"
+      content="Hold a key and talk. Clean text appears at your cursor, and your voice never leaves your computer. Free and open source."
     />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://guilhermeeng99.github.io/mia/" />
+    <!-- Absolute URL: social scrapers can't resolve relative OG image paths. -->
+    <meta property="og:image" content="https://guilhermeeng99.github.io/mia/og.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="theme-color" content="#f6e0db" />
+    <!-- The two fonts of the first screen, early enough that the text never shifts. -->
+    <link rel="preload" as="font" type="font/woff2" crossorigin href="./node_modules/@fontsource/alfa-slab-one/files/alfa-slab-one-latin-400-normal.woff2" />
+    <link rel="preload" as="font" type="font/woff2" crossorigin href="./node_modules/@fontsource-variable/manrope/files/manrope-latin-wght-normal.woff2" />
+    <script>
+      // Runs before paint, so the pinned layout never flashes in. `js` = scripts run, `motion` =
+      // the visitor accepts movement. If the story has not started in 4 s, show the plain page.
+      (function (c) {
+        c.add("js");
+        if (!matchMedia("(prefers-reduced-motion: reduce)").matches) c.add("motion");
+        setTimeout(function () {
+          if (!document.documentElement.dataset.story) c.remove("js", "motion");
+        }, 4000);
+      })(document.documentElement.classList);
+    </script>
   </head>
   <body>
-    <!-- Header -->
-    <header class="sticky top-0 z-50 border-b-2 border-charcoal bg-canvas/85 backdrop-blur">
-      <div class="mx-auto flex h-16 max-w-[1100px] items-center justify-between px-6">
-        <img src="./logo.png" alt="MIA" class="h-11 w-auto" />
-        <nav class="flex items-center gap-6">
-          <a href="#features" class="font-body text-body-lg font-bold text-charcoal hover:text-pumpkin">Features</a>
-          <a href="#how" class="hidden font-body text-body-lg font-bold text-charcoal hover:text-pumpkin sm:inline">How it works</a>
-          <a
-            href="https://github.com/guilhermeeng99/mia"
-            target="_blank"
-            rel="noopener noreferrer"
-            class="font-body text-body-lg font-bold text-charcoal hover:text-pumpkin"
-            >GitHub</a
-          >
-          <a
-            href="#download"
-            class="rounded-pill border-2 border-charcoal bg-charcoal px-5 py-2 font-body text-body-lg font-bold text-surface transition hover:-translate-y-0.5"
-            >Download</a
-          >
-        </nav>
-      </div>
+    <a class="skip" href="#features">Skip to what MIA does</a>
+
+    <header class="site-header">
+      <a href="#top" class="brand"><img src="/logo.svg" alt="MIA" width="66" height="45" /></a>
+      <nav aria-label="Main">
+        <a href="#features" class="only-wide">Features</a>
+        <a href="https://github.com/guilhermeeng99/mia">GitHub</a>
+        <a href="#download" class="button button--small">Download</a>
+      </nav>
     </header>
 
     <main>
-      <!-- Hero -->
-      <section class="relative overflow-hidden">
-        <!-- Lpalo scattered "sticker" shapes — flat fills + charcoal outline, no gradients. -->
-        <span aria-hidden="true" class="pointer-events-none absolute top-24 left-[8%] hidden h-16 w-16 rotate-12 rounded-bubble border-2 border-charcoal bg-sky md:block"></span>
-        <span aria-hidden="true" class="pointer-events-none absolute top-40 right-[10%] hidden h-12 w-12 -rotate-6 rounded-full border-2 border-charcoal bg-lemon md:block"></span>
-        <span aria-hidden="true" class="pointer-events-none absolute bottom-10 left-[14%] hidden h-10 w-10 rotate-6 rounded-full border-2 border-charcoal bg-spring lg:block"></span>
-        <span aria-hidden="true" class="pointer-events-none absolute bottom-20 right-[16%] hidden h-14 w-14 -rotate-12 rounded-bubble border-2 border-charcoal bg-lavender lg:block"></span>
+      <div id="film">
+        <div id="stage">
+          <section data-scene="hero" id="top">
+            <img class="still-logo" src="/logo.svg" alt="" width="368" height="250" />
+            <div class="caption">
+              <h1 tabindex="-1">Your voice, <span class="line">your machine.</span></h1>
+              <p>Hold a key and talk. MIA types what you said, cleaned up, wherever your cursor is.</p>
+              <div class="actions">
+                <a href="#download" class="button">Download for Windows</a>
+                <a href="#download" class="button button--quiet">Download for Mac</a>
+              </div>
+            </div>
+          </section>
 
-        <div class="relative mx-auto flex max-w-[1100px] flex-col items-center px-6 pt-24 pb-16 text-center">
-          <span class="rounded-pill border-2 border-charcoal bg-lemon px-4 py-1 font-body text-body font-bold text-charcoal">
-            Free · Open source · 100% local
-          </span>
-          <h1 class="mt-7 max-w-4xl font-display text-display-sm text-charcoal md:text-display lg:text-display-lg">
-            Your voice, your machine
-          </h1>
-          <p class="mt-6 max-w-2xl text-subheading text-ink-soft">
-            Press a hotkey, speak, and MIA types polished text at your cursor — in whatever app is
-            focused. Everything runs on your machine. No cloud, no account, no server. Your voice
-            never leaves the device. The fully-offline answer to Wispr Flow.
-          </p>
-          <div class="mt-10 flex flex-col items-center gap-3 sm:flex-row">
-            <a
-              href="#download"
-              class="rounded-pill border-2 border-charcoal bg-charcoal px-7 py-3 font-body text-body-lg font-bold text-surface transition hover:-translate-y-0.5"
-              >Download for Windows</a
-            >
-            <a
-              href="https://github.com/guilhermeeng99/mia"
-              target="_blank"
-              rel="noopener noreferrer"
-              class="rounded-pill border-2 border-charcoal bg-surface px-7 py-3 font-body text-body-lg font-bold text-charcoal transition hover:-translate-y-0.5 hover:bg-canvas"
-              >View on GitHub</a
-            >
-          </div>
-          <p class="mt-4 text-body text-ink-soft">Windows 10 / 11 · x64 · pt-BR &amp; English first-class</p>
-        </div>
-      </section>
+          <section data-scene="hold">
+            <div class="caption">
+              <h2>Hold the key.</h2>
+              <p>Ctrl + Space on Windows, Option + Space on a Mac. Or pick your own.</p>
+            </div>
+          </section>
 
-      <!-- Features -->
-      <section id="features" class="mx-auto max-w-[1100px] px-6 py-16">
-        <div class="mx-auto mb-10 max-w-2xl text-center">
-          <h2 class="font-display text-display-sm text-charcoal">Dictate anywhere, entirely on-device</h2>
-          <p class="mt-3 text-body-lg text-ink-soft">
-            The whole pipeline — capture, voice detection, transcription, cleanup, injection — runs
-            natively in Rust on your machine.
-          </p>
-        </div>
-        <div class="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
-          <article class="flex flex-col gap-3 rounded-bubble border-2 border-charcoal bg-sky p-6">
-            <h3 class="font-display text-title text-charcoal">Push-to-talk, anywhere</h3>
-            <p class="text-body-lg text-charcoal">
-              A global hotkey that works even when MIA is unfocused. Hold, speak, release — text
-              appears in the app you're using.
-            </p>
-            <span class="mt-auto w-fit rounded-pill border-2 border-charcoal bg-surface px-3 py-0.5 font-body text-caption font-bold text-charcoal">
-              Available
-            </span>
-          </article>
-          <article class="flex flex-col gap-3 rounded-bubble border-2 border-charcoal bg-seafoam p-6">
-            <h3 class="font-display text-title text-charcoal">Faithful transcription</h3>
-            <p class="text-body-lg text-charcoal">
-              Whisper (whisper.cpp), kept warm in memory for low latency. pt-BR and English are
-              first-class; ~99 languages supported.
-            </p>
-            <span class="mt-auto w-fit rounded-pill border-2 border-charcoal bg-surface px-3 py-0.5 font-body text-caption font-bold text-charcoal">
-              Available
-            </span>
-          </article>
-          <article class="flex flex-col gap-3 rounded-bubble border-2 border-charcoal bg-lavender p-6">
-            <h3 class="font-display text-title text-charcoal">Anti-hallucination by design</h3>
-            <p class="text-body-lg text-charcoal">
-              Silero VAD gating, greedy decoding, and stateless per-utterance requests. Only your
-              actual speech reaches the decoder.
-            </p>
-            <span class="mt-auto w-fit rounded-pill border-2 border-charcoal bg-surface px-3 py-0.5 font-body text-caption font-bold text-charcoal">
-              Available
-            </span>
-          </article>
-          <article class="flex flex-col gap-3 rounded-bubble border-2 border-charcoal bg-lemon p-6">
-            <h3 class="font-display text-title text-charcoal">Polished text cleanup</h3>
-            <p class="text-body-lg text-charcoal">
-              Deterministic rules strip fillers (um/uh/é/tipo), apply spoken punctuation ("nova
-              linha", "vírgula"), collapse stutters, and fix casing.
-            </p>
-            <span class="mt-auto w-fit rounded-pill border-2 border-charcoal bg-surface px-3 py-0.5 font-body text-caption font-bold text-charcoal">
-              Available
-            </span>
-          </article>
-          <article class="flex flex-col gap-3 rounded-bubble border-2 border-charcoal bg-spring p-6">
-            <h3 class="font-display text-title text-charcoal">Types at your cursor</h3>
-            <p class="text-body-lg text-charcoal">
-              System-wide injection via Windows SendInput (Unicode keystrokes), with a clipboard +
-              Ctrl+V fallback for long text.
-            </p>
-            <span class="mt-auto w-fit rounded-pill border-2 border-charcoal bg-surface px-3 py-0.5 font-body text-caption font-bold text-charcoal">
-              Available
-            </span>
-          </article>
-          <article class="flex flex-col gap-3 rounded-bubble border-2 border-charcoal bg-pumpkin p-6">
-            <h3 class="font-display text-title text-charcoal">Floating mic HUD &amp; tray</h3>
-            <p class="text-body-lg text-charcoal">
-              An always-on-top, click-through HUD shows listening → transcribing → inserting with a
-              live waveform. Close to the system tray.
-            </p>
-            <span class="mt-auto w-fit rounded-pill border-2 border-charcoal bg-surface px-3 py-0.5 font-body text-caption font-bold text-charcoal">
-              Available
-            </span>
-          </article>
-          <article class="flex flex-col gap-3 rounded-bubble border-2 border-charcoal bg-sky p-6">
-            <h3 class="font-display text-title text-charcoal">Optional GPU acceleration</h3>
-            <p class="text-body-lg text-charcoal">
-              An optional NVIDIA CUDA engine (~7–10× faster), downloaded on demand. Falls back to a
-              bundled CPU build.
-            </p>
-            <span class="mt-auto w-fit rounded-pill border-2 border-charcoal bg-surface px-3 py-0.5 font-body text-caption font-bold text-charcoal">
-              Available
-            </span>
-          </article>
-          <article class="flex flex-col gap-3 rounded-bubble border-2 border-charcoal bg-seafoam p-6">
-            <h3 class="font-display text-title text-charcoal">Dictionary &amp; snippets</h3>
-            <p class="text-body-lg text-charcoal">
-              Personal vocabulary and word replacement, plus voice-triggered text expansion for
-              phrases you say all the time.
-            </p>
-            <span class="mt-auto w-fit rounded-pill border-2 border-charcoal bg-surface px-3 py-0.5 font-body text-caption font-bold text-charcoal">
-              Available
-            </span>
-          </article>
-          <article class="flex flex-col gap-3 rounded-bubble border-2 border-charcoal bg-lavender p-6">
-            <h3 class="font-display text-title text-charcoal">Signed auto-update</h3>
-            <p class="text-body-lg text-charcoal">
-              Updates delivered in-app and verified with minisign, so you always run a build the
-              author actually signed.
-            </p>
-            <span class="mt-auto w-fit rounded-pill border-2 border-charcoal bg-surface px-3 py-0.5 font-body text-caption font-bold text-charcoal">
-              Available
-            </span>
-          </article>
-        </div>
-      </section>
+          <section data-scene="speak">
+            <div class="caption">
+              <h2>Talk the way you talk.</h2>
+              <p>With the ums, the repeats, and the punctuation said out loud.</p>
+            </div>
+            <p class="example">For example: “um can we move the the meeting uh to three question mark”.</p>
+          </section>
 
-      <!-- How it works -->
-      <section id="how" class="border-y-2 border-charcoal bg-canvas-deep">
-        <div class="mx-auto max-w-[1100px] px-6 py-16">
-          <div class="mx-auto mb-10 max-w-2xl text-center">
-            <h2 class="font-display text-display-sm text-charcoal">Three steps, then it just types</h2>
-          </div>
-          <div class="grid grid-cols-1 gap-6 sm:grid-cols-3">
-            <div class="rounded-bubble border-2 border-charcoal bg-surface p-6">
-              <span class="font-display text-display-sm text-pumpkin">1</span>
-              <h3 class="mt-2 font-display text-title text-charcoal">Hold the hotkey</h3>
-              <p class="mt-2 text-body-lg text-ink-soft">
-                Press and hold your push-to-talk key — it works in any app, even when MIA isn't focused.
+          <section data-scene="clean">
+            <div class="caption">
+              <h2>Let go. It tidies up.</h2>
+              <p>Ums and repeats drop out, the punctuation goes in, and your own words stay.</p>
+            </div>
+            <p class="example">What is left: “Can we move the meeting to three?”</p>
+          </section>
+
+          <section data-scene="type">
+            <div class="caption">
+              <h2>It types where your cursor is.</h2>
+              <p>Mail, chat, notes. MIA works in the app you already have open.</p>
+            </div>
+          </section>
+
+          <section data-scene="local">
+            <div class="caption">
+              <h2>Nothing gets out.</h2>
+              <p>
+                Your voice is turned into text on your own computer, and the recording is never
+                saved. No account, no cloud.
               </p>
             </div>
-            <div class="rounded-bubble border-2 border-charcoal bg-surface p-6">
-              <span class="font-display text-display-sm text-pumpkin">2</span>
-              <h3 class="mt-2 font-display text-title text-charcoal">Speak</h3>
-              <p class="mt-2 text-body-lg text-ink-soft">
-                Say what you want written. The floating HUD shows MIA listening and transcribing in real time.
-              </p>
-            </div>
-            <div class="rounded-bubble border-2 border-charcoal bg-surface p-6">
-              <span class="font-display text-display-sm text-pumpkin">3</span>
-              <h3 class="mt-2 font-display text-title text-charcoal">Release</h3>
-              <p class="mt-2 text-body-lg text-ink-soft">
-                MIA cleans up the text and types it at your cursor — polished, faithful, no creative rewriting.
-              </p>
-            </div>
-          </div>
-        </div>
-      </section>
+          </section>
 
-      <!-- Why local -->
-      <section class="mx-auto max-w-[1100px] px-6 py-16">
-        <div class="mx-auto mb-10 max-w-2xl text-center">
-          <h2 class="font-display text-display-sm text-charcoal">Why local</h2>
+          <section data-scene="download" id="download">
+            <div class="caption">
+              <h2 tabindex="-1">Download MIA.</h2>
+              <p>Free and open source. Pick the file for your system on the release page.</p>
+              <div class="systems">
+                <div>
+                  <a href="https://github.com/guilhermeeng99/mia/releases/latest" class="button">Get it for Windows</a>
+                  <p class="note">
+                    Windows 10 or 11, the file ending in <b>.exe</b>. MIA is not code-signed yet: if
+                    Windows warns you, choose More info, then Run anyway.
+                  </p>
+                </div>
+                <div>
+                  <a href="https://github.com/guilhermeeng99/mia/releases/latest" class="button button--quiet">Get it for Mac</a>
+                  <p class="note">
+                    Experimental. macOS 11 or later on Apple Silicon, the file ending in <b>.dmg</b>.
+                    macOS blocks the first launch: allow it in System Settings, Privacy &amp;
+                    Security, Open Anyway.
+                  </p>
+                </div>
+              </div>
+            </div>
+          </section>
         </div>
-        <div class="grid grid-cols-1 gap-8 sm:grid-cols-3">
-          <div class="text-center sm:text-left">
-            <h3 class="font-display text-title text-charcoal">Private</h3>
-            <p class="mt-2 text-body-lg text-ink-soft">
-              Capture, voice detection, transcription, cleanup and injection all run on your machine.
-              Your voice never leaves the device — no telemetry, no server.
-            </p>
-          </div>
-          <div class="text-center sm:text-left">
-            <h3 class="font-display text-title text-charcoal">Fast</h3>
-            <p class="mt-2 text-body-lg text-ink-soft">
-              A warm, resident Whisper model and a native Rust engine keep latency low. Optional NVIDIA
-              CUDA makes it ~7–10× faster.
-            </p>
-          </div>
-          <div class="text-center sm:text-left">
-            <h3 class="font-display text-title text-charcoal">Faithful</h3>
-            <p class="mt-2 text-body-lg text-ink-soft">
-              Deterministic cleanup and anti-hallucination guards are always on. MIA is a faithful
-              dictation tool, not a creative rewriter.
-            </p>
-          </div>
-        </div>
-      </section>
+      </div>
 
-      <!-- Download -->
-      <section id="download" class="border-y-2 border-charcoal bg-canvas-deep">
-        <div class="mx-auto max-w-[1100px] px-6 py-20 text-center">
-          <h2 class="font-display text-display-sm text-charcoal">Download MIA</h2>
-          <p class="mx-auto mt-3 max-w-xl text-body-lg text-ink-soft">
-            Free and open source. Windows 10 / 11 (x64), signed installer with in-app auto-update.
-          </p>
-          <div class="mt-8 flex justify-center">
-            <a
-              href="https://github.com/guilhermeeng99/mia/releases"
-              target="_blank"
-              rel="noopener noreferrer"
-              class="rounded-pill border-2 border-charcoal bg-charcoal px-8 py-4 font-body text-subheading font-bold text-surface transition hover:-translate-y-0.5"
-              >Get the latest release</a
-            >
+      <section id="features" class="details">
+        <h2>What else it does</h2>
+
+        <div class="feature">
+          <picture class="shot">
+            <source media="(width < 700px)" srcset="/src/assets/overview-phone.webp" width="1000" height="976" />
+            <img
+              src="/src/assets/overview-1600.webp"
+              srcset="/src/assets/overview-900.webp 900w, /src/assets/overview-1600.webp 1600w"
+              sizes="(width < 1000px) 90vw, 54vw"
+              width="1600"
+              height="1272"
+              loading="lazy"
+              alt="The MIA window: a few usage numbers, the engine it runs on, and the list of recent texts with a button to clear them all."
+            />
+          </picture>
+          <div>
+            <h3>Find what you said.</h3>
+            <p>The last 100 texts stay on your computer. Copy one again, or clear them all.</p>
           </div>
-          <p class="mt-4 text-body text-ink-soft">
-            The first signed installer is on the way — builds ship on GitHub Releases. Your voice never leaves your device.
-          </p>
         </div>
+
+        <div class="feature feature--flip">
+          <picture class="shot">
+            <source media="(width < 700px)" srcset="/src/assets/dictionary-phone.webp" width="1000" height="793" />
+            <img
+              src="/src/assets/dictionary-1600.webp"
+              srcset="/src/assets/dictionary-900.webp 900w, /src/assets/dictionary-1600.webp 1600w"
+              sizes="(width < 1000px) 90vw, 54vw"
+              width="1600"
+              height="1143"
+              loading="lazy"
+              alt="The personal dictionary in MIA, with three example words and how each one sounds when it is heard wrong."
+            />
+          </picture>
+          <div>
+            <h3>Teach it your words.</h3>
+            <p>
+              Add the names and words it gets wrong, and MIA writes them your way. You can also save
+              a text you use a lot and call it up with a few words.
+            </p>
+          </div>
+        </div>
+        <p class="aside">Both pictures are the real app, with example content.</p>
+
+        <dl class="facts">
+          <div>
+            <dt class="tone-lemon">Keys</dt>
+            <dd>Hold them while you talk, or press once to start and once to stop.</dd>
+          </div>
+          <div>
+            <dt class="tone-sky">Languages</dt>
+            <dd>
+              Pick one of 17, or let MIA work out which one you are speaking. Repeats drop out in all
+              of them. Ums and spoken punctuation only in English and Portuguese.
+            </dd>
+          </div>
+          <div>
+            <dt class="tone-lavender">Speech model</dt>
+            <dd>
+              The part that understands speech. You download it once, before the first use: from
+              466&nbsp;MB (quick) to 3.1&nbsp;GB (more careful).
+            </dd>
+          </div>
+          <div>
+            <dt class="tone-orange">Graphics card</dt>
+            <dd>
+              Not needed on Windows, but an NVIDIA card makes MIA faster. On a Mac it uses the Apple
+              chip by itself.
+            </dd>
+          </div>
+          <div>
+            <dt class="tone-spring">Internet</dt>
+            <dd>
+              Only to download a speech model or the NVIDIA add-on, and to look for updates. Talking
+              and typing work offline.
+            </dd>
+          </div>
+          <div>
+            <dt class="tone-mint">Price</dt>
+            <dd>Free. The code is open, under the MIT license.</dd>
+          </div>
+        </dl>
       </section>
     </main>
 
-    <!-- Footer -->
-    <footer class="border-t-2 border-charcoal bg-surface">
-      <div class="mx-auto flex max-w-[1100px] flex-col items-center justify-between gap-4 px-6 py-10 sm:flex-row">
-        <img src="./logo.png" alt="MIA" class="h-12 w-auto" />
-        <p class="text-body text-ink-soft">
-          Open source · MIT · Your voice never leaves your device.
-        </p>
-        <nav class="flex items-center gap-5">
-          <a
-            href="https://github.com/guilhermeeng99/mia"
-            target="_blank"
-            rel="noopener noreferrer"
-            class="font-body text-body-lg font-bold text-charcoal hover:text-pumpkin"
-            >GitHub</a
-          >
-          <a
-            href="https://www.linkedin.com/in/guigapassos/"
-            target="_blank"
-            rel="noopener noreferrer"
-            class="font-body text-body-lg font-bold text-charcoal hover:text-pumpkin"
-            >LinkedIn</a
-          >
-        </nav>
-      </div>
-      <div class="pb-8 text-center text-body text-ink-soft">© <span id="year">2026</span> MIA</div>
+    <footer class="site-footer">
+      <!-- The three words that fell out of the sentence. They landed here. -->
+      <svg class="fallen" viewBox="0 0 244 100" width="244" height="100" aria-hidden="true">
+        <g transform="translate(53 74.5)">
+          <rect class="ink tone-lemon" x="-43" y="-24" width="86" height="48" rx="24" />
+          <text class="word" dy="10">um</text>
+        </g>
+        <g transform="translate(120.8 57.4) rotate(50)">
+          <rect class="ink tone-spring" x="-46" y="-24" width="92" height="48" rx="24" />
+          <text class="word" dy="10">the</text>
+        </g>
+        <g transform="translate(200 74.5) rotate(180)">
+          <rect class="ink tone-sky" x="-39" y="-24" width="78" height="48" rx="24" />
+          <text class="word" dy="10">uh</text>
+        </g>
+      </svg>
+      <p>© <span id="year">2026</span> MIA. Your voice never leaves your computer.</p>
+      <nav aria-label="Footer">
+        <a href="https://github.com/guilhermeeng99/mia">GitHub</a>
+        <a href="https://www.linkedin.com/in/guigapassos/">LinkedIn</a>
+      </nav>
     </footer>
 
     <script type="module" src="/src/main.ts"></script>
