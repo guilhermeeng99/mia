@@ -67,10 +67,11 @@
   const smallestMb = $derived(models.length ? Math.min(...models.map((m) => m.sizeMb)) : 1);
 
   // Speed is scored for the build the model runs on right now: the GPU build once its
-  // engine is installed (Whisper on macOS always runs on Metal), otherwise the CPU build.
+  // engine is installed (both engines always run on Metal on macOS), otherwise the CPU build.
   function runsOnGpu(model: WhisperModel): boolean {
+    if (isMac) return true;
     if (model.engine === "cohere") return gpu?.cohereDownloaded ?? false;
-    return isMac || (gpu?.downloaded ?? false);
+    return gpu?.downloaded ?? false;
   }
 
   function scoreText(score: Score): string {
@@ -388,7 +389,7 @@
       <span>{$i18n.models.scores.legendEstimated}</span>
     </div>
     {#if models.some((m) => m.engine === "cohere")}
-      <p class="mt-4 text-body text-ink-soft">{$i18n.models.cohereNote}</p>
+      <p class="mt-4 text-body text-ink-soft">{$i18n.models.cohereNote(isMac ? 20 : 10)}</p>
     {/if}
   </Card>
 
@@ -403,7 +404,7 @@
         <Pill tone={gpu.downloaded ? "success" : "accent"}>
           {gpu.downloaded ? $i18n.overview.gpuReady : $i18n.overview.gpuMissingEngine}
         </Pill>
-      {:else}
+      {:else if !isMac}
         <Pill tone="neutral">{$i18n.overview.cpuOnly}</Pill>
       {/if}
     </div>

@@ -134,19 +134,19 @@ pub fn model_def(id: &str) -> Option<&'static ModelDef> {
     MODELS.iter().find(|m| m.id == id)
 }
 
-/// Models offered on this OS. Cohere needs the pinned CrispASR Windows build; the
-/// macOS port keeps Whisper only until a pinned macOS build is tested (ADR-012).
+/// Models offered on this system. Cohere needs a pinned CrispASR build: Windows x64
+/// or macOS on Apple Silicon (ADR-012).
 pub fn offered_models() -> impl Iterator<Item = &'static ModelDef> {
     MODELS.iter().filter(|m| is_offered(m))
 }
 
 /// Whether this OS offers the model — the picker and the engine use the same rule.
 pub fn is_offered(model: &ModelDef) -> bool {
-    offered_on(model.family, cfg!(windows))
+    offered_on(model.family, crate::crispasr::SUPPORTED)
 }
 
-fn offered_on(family: ModelFamily, windows: bool) -> bool {
-    family == ModelFamily::Whisper || windows
+fn offered_on(family: ModelFamily, crisp_supported: bool) -> bool {
+    family == ModelFamily::Whisper || crisp_supported
 }
 
 /// Dictation languages a family understands; `None` = any Whisper language (~99).
@@ -266,7 +266,7 @@ mod tests {
     }
 
     #[test]
-    fn cohere_is_offered_only_on_windows() {
+    fn cohere_is_offered_only_with_a_crispasr_build() {
         assert!(offered_on(ModelFamily::Whisper, false));
         assert!(offered_on(ModelFamily::Whisper, true));
         assert!(offered_on(ModelFamily::Cohere, true));
@@ -276,7 +276,10 @@ mod tests {
     #[test]
     fn is_offered_matches_the_platform_rule() {
         assert!(is_offered(model_def("small").unwrap()));
-        assert_eq!(is_offered(model_def("cohere-transcribe-2").unwrap()), cfg!(windows));
+        assert_eq!(
+            is_offered(model_def("cohere-transcribe-2").unwrap()),
+            cfg!(any(windows, all(target_os = "macos", target_arch = "aarch64")))
+        );
     }
 
     #[test]

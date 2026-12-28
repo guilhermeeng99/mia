@@ -418,8 +418,8 @@ mirrors whisper-server's.
   request and the UI disables the other languages while a Cohere model is active. Cohere ignores an
   initial prompt, so the dictionary's **bias prompt is Whisper-only**; the post-transcript replacement
   applies to every model.
-- **Windows only for now.** The macOS port keeps Whisper; Cohere models are not offered there until a
-  pinned macOS CrispASR build is tested.
+- **Windows first; macOS since 2026-12-27.** On Apple Silicon the pinned `macos-arm64` build (~19 MB,
+  same v0.8.57 release, Metal shaders embedded) is the only one needed: it is already the GPU build.
 
 **Why not a Rust port / in-process.** The only Rust port (`cohere_transcribe_rs`) needs libtorch or
 MLX, has no Windows/GGUF path, and its v2 support is unpublished. CrispASR's prebuilt server fits the
@@ -428,7 +428,8 @@ existing sidecar machinery with no new crate and no build toolchain.
 **Consequences.**
 - ✅ Better accuracy for the same footprint. Measured on a Ryzen 7 5700X3D + RTX 4070 SUPER with
   pt-BR and English speech: the Nano transcribes ~16× faster than real time on CPU (~45× on GPU); the
-  2B ~4.6× on CPU and ~30× on GPU.
+  2B ~4.6× on CPU and ~30× on GPU. On an Apple M5 (Metal, 15.8 s of synthetic pt-BR speech): ~50× for
+  the Nano and ~20× for the 2B.
 - ✅ Whisper stays the default and the fallback; nothing changes for users who never pick Cohere.
 - ✅ Licenses stay permissive: CrispASR MIT, Cohere weights Apache-2.0, ggml MIT, OpenBLAS BSD
   ([ADR-010](#adr-010-licensing--mit-app-permissive-deps-only)); nothing is added to the installer.
@@ -436,7 +437,8 @@ existing sidecar machinery with no new crate and no build toolchain.
 - ⚠️ Fewer languages (14) and weaker auto-detection under ~4 s of speech; pinning a language helps.
 - ⚠️ The dictionary cannot bias Cohere's recognition; users add the model's spellings as spoken
   variants instead.
-- ⚠️ The 2B model is slow on CPU; it is meant for the Cohere GPU engine.
+- ⚠️ The 2B model is slow on CPU; it is meant for the Cohere GPU engine (or a Mac).
+- ⚠️ The first Cohere load on a Mac takes ~11–13 s while Metal compiles its shaders; they are cached.
 
 ---
 

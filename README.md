@@ -109,6 +109,7 @@ The repository currently uses a self-signed certificate (`MIA Self-Signed Code S
 - Tauri 2 + Rust
 - Svelte 5 + Vite + TypeScript
 - whisper.cpp (CPU / CUDA on Windows, Metal on macOS)
+- CrispASR for the optional Cohere Transcribe 2 models (CPU / CUDA on Windows, Metal on macOS)
 - cpal audio capture
 - Silero VAD
 - Text insertion: clipboard paste (Ctrl+V / Cmd+V) with SendInput / CGEvent typing as an alternative

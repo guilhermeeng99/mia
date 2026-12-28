@@ -8,7 +8,7 @@
 use std::path::Path;
 use std::time::Duration;
 
-/// CrispASR executable name (the Windows release zips ship `crispasr.exe`).
+/// CrispASR executable name inside the release archives.
 #[cfg(windows)]
 pub const CRISP_BIN: &str = "crispasr.exe";
 #[cfg(not(windows))]
@@ -39,9 +39,23 @@ pub static CUDA_ASSET: EngineAsset = EngineAsset {
     sha256: "4b05f79318c5938f476ff850b4493b21ea30dd1200d9fc4ff2c0a857d004df6a",
 };
 
-/// The CPU build for this processor.
-pub fn cpu_asset(avx2_fma: bool) -> &'static EngineAsset {
-    if avx2_fma {
+/// Apple Silicon build (~19 MB): `crispasr` + `libc2pa_c.dylib` (found through
+/// `@loader_path`), Metal shaders embedded. It is the GPU build, so macOS needs no
+/// second engine download.
+pub static METAL_ASSET: EngineAsset = EngineAsset {
+    url: "https://github.com/CrispStrobe/CrispASR/releases/download/v0.8.57/crispasr-macos-arm64.tar.gz",
+    sha256: "b66466005a270ed7b1a2cb43c98e8815d6de74fbe0e9f4b735dc7a102494e02a",
+};
+
+/// Whether a pinned, tested CrispASR build exists for this system.
+pub const SUPPORTED: bool = cfg!(any(windows, all(target_os = "macos", target_arch = "aarch64")));
+
+/// The build fetched with the first Cohere model: Metal on macOS, else the CPU build
+/// for this processor.
+pub fn base_asset(macos: bool, avx2_fma: bool) -> &'static EngineAsset {
+    if macos {
+        &METAL_ASSET
+    } else if avx2_fma {
         &CPU_ASSET
     } else {
         &CPU_LEGACY_ASSET
@@ -134,8 +148,9 @@ pub fn health_ok(port: u16) -> bool {
         .is_ok_and(|resp| resp.status() == 200)
 }
 
-/// Warm-up limit. The 2B model loads in ~3 s from a fast SSD, but a cold HDD or
-/// the first CUDA initialisation can take far longer.
+/// Warm-up limit. The 2B model loads in ~3 s from a fast SSD, but a cold HDD, the
+/// first CUDA initialisation or the first Metal shader compilation (~13 s on an M5,
+/// cached afterwards) can take far longer.
 pub fn warm_timeout(model: &str) -> Duration {
     match model {
         "cohere-transcribe-2" => Duration::from_secs(300),
@@ -148,14 +163,16 @@ mod tests {
     use super::*;
 
     #[test]
-    fn cpu_asset_falls_back_to_legacy_without_avx2() {
-        assert!(cpu_asset(true).url.ends_with("-cpu.zip"));
-        assert!(cpu_asset(false).url.ends_with("-cpu-legacy.zip"));
+    fn base_asset_fits_the_system() {
+        assert!(base_asset(false, true).url.ends_with("-cpu.zip"));
+        assert!(base_asset(false, false).url.ends_with("-cpu-legacy.zip"));
+        // Apple Silicon has no AVX2: the flag must not send it to a Windows build.
+        assert!(base_asset(true, false).url.ends_with("-macos-arm64.tar.gz"));
     }
 
     #[test]
     fn assets_are_pinned_to_one_release() {
-        for asset in [&CPU_ASSET, &CPU_LEGACY_ASSET, &CUDA_ASSET] {
+        for asset in [&CPU_ASSET, &CPU_LEGACY_ASSET, &CUDA_ASSET, &METAL_ASSET] {
             assert!(asset
                 .url
                 .starts_with("https://github.com/CrispStrobe/CrispASR/releases/download/v0.8.57/"));

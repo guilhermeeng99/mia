@@ -207,8 +207,8 @@ const en = {
     deleteTitle: "Delete model",
     deleteMessage: (label: string) => `Delete model ${label}? You can download it again later.`,
     languagesPill: (count: number) => `${count} languages`,
-    cohereNote:
-      "Cohere models also download the CrispASR engine (~10 MB) the first time. They understand 14 languages, and the dictionary only fixes the text after transcription.",
+    cohereNote: (engineMb: number) =>
+      `Cohere models also download the CrispASR engine (~${engineMb} MB) the first time. They understand 14 languages, and the dictionary only fixes the text after transcription.`,
     languageWarning: (language: string) =>
       `Your dictation language (${language}) does not work with this model. Change it in Dictation.`,
     downloadCohereGpu: "Download Cohere GPU engine (~800 MB)",
@@ -494,8 +494,8 @@ const pt: Messages = {
     deleteMessage: (label: string) =>
       `Deletar o modelo ${label}? Você poderá baixar novamente depois.`,
     languagesPill: (count: number) => `${count} idiomas`,
-    cohereNote:
-      "Os modelos Cohere também baixam o motor CrispASR (~10 MB) na primeira vez. Eles entendem 14 idiomas, e o dicionário só corrige o texto depois da transcrição.",
+    cohereNote: (engineMb: number) =>
+      `Os modelos Cohere também baixam o motor CrispASR (~${engineMb} MB) na primeira vez. Eles entendem 14 idiomas, e o dicionário só corrige o texto depois da transcrição.`,
     languageWarning: (language: string) =>
       `O idioma do ditado (${language}) não funciona com este modelo. Troque na tela Ditado.`,
     downloadCohereGpu: "Baixar motor GPU do Cohere (~800 MB)",
@@ -786,8 +786,8 @@ const es: Messages = {
     deleteMessage: (label: string) =>
       `¿Eliminar el modelo ${label}? Podrás descargarlo de nuevo después.`,
     languagesPill: (count: number) => `${count} idiomas`,
-    cohereNote:
-      "Los modelos Cohere también descargan el motor CrispASR (~10 MB) la primera vez. Entienden 14 idiomas y el diccionario solo corrige el texto después de la transcripción.",
+    cohereNote: (engineMb: number) =>
+      `Los modelos Cohere también descargan el motor CrispASR (~${engineMb} MB) la primera vez. Entienden 14 idiomas y el diccionario solo corrige el texto después de la transcripción.`,
     languageWarning: (language: string) =>
       `El idioma de dictado (${language}) no funciona con este modelo. Cámbialo en Dictado.`,
     downloadCohereGpu: "Descargar motor GPU de Cohere (~800 MB)",
@@ -1080,8 +1080,8 @@ const fr: Messages = {
     deleteMessage: (label: string) =>
       `Supprimer le modèle ${label} ? Vous pourrez le retélécharger plus tard.`,
     languagesPill: (count: number) => `${count} langues`,
-    cohereNote:
-      "Les modèles Cohere téléchargent aussi le moteur CrispASR (~10 Mo) la première fois. Ils comprennent 14 langues, et le dictionnaire ne corrige le texte qu'après la transcription.",
+    cohereNote: (engineMb: number) =>
+      `Les modèles Cohere téléchargent aussi le moteur CrispASR (~${engineMb} Mo) la première fois. Ils comprennent 14 langues, et le dictionnaire ne corrige le texte qu'après la transcription.`,
     languageWarning: (language: string) =>
       `La langue de dictée (${language}) ne fonctionne pas avec ce modèle. Changez-la dans Dictée.`,
     downloadCohereGpu: "Télécharger le moteur GPU Cohere (~800 Mo)",
@@ -1378,8 +1378,8 @@ const de: Messages = {
     deleteMessage: (label: string) =>
       `Modell ${label} löschen? Sie können es später erneut herunterladen.`,
     languagesPill: (count: number) => `${count} Sprachen`,
-    cohereNote:
-      "Cohere-Modelle laden beim ersten Mal auch die CrispASR-Engine (~10 MB) herunter. Sie verstehen 14 Sprachen, und das Wörterbuch korrigiert den Text erst nach der Transkription.",
+    cohereNote: (engineMb: number) =>
+      `Cohere-Modelle laden beim ersten Mal auch die CrispASR-Engine (~${engineMb} MB) herunter. Sie verstehen 14 Sprachen, und das Wörterbuch korrigiert den Text erst nach der Transkription.`,
     languageWarning: (language: string) =>
       `Die Diktiersprache (${language}) funktioniert mit diesem Modell nicht. Ändern Sie sie unter Diktat.`,
     downloadCohereGpu: "Cohere-GPU-Engine herunterladen (~800 MB)",
@@ -1667,8 +1667,8 @@ const it: Messages = {
     deleteMessage: (label: string) =>
       `Eliminare il modello ${label}? Potrai scaricarlo di nuovo più tardi.`,
     languagesPill: (count: number) => `${count} lingue`,
-    cohereNote:
-      "I modelli Cohere scaricano anche il motore CrispASR (~10 MB) la prima volta. Capiscono 14 lingue e il dizionario corregge il testo solo dopo la trascrizione.",
+    cohereNote: (engineMb: number) =>
+      `I modelli Cohere scaricano anche il motore CrispASR (~${engineMb} MB) la prima volta. Capiscono 14 lingue e il dizionario corregge il testo solo dopo la trascrizione.`,
     languageWarning: (language: string) =>
       `La lingua di dettatura (${language}) non funziona con questo modello. Cambiala in Dettatura.`,
     downloadCohereGpu: "Scarica il motore GPU di Cohere (~800 MB)",
@@ -1949,8 +1949,8 @@ const ja: Messages = {
     deleteTitle: "モデルを削除",
     deleteMessage: (label: string) => `${label} モデルを削除しますか？後で再ダウンロードできます。`,
     languagesPill: (count: number) => `${count} 言語`,
-    cohereNote:
-      "Cohere モデルは初回に CrispASR エンジン（約 10 MB）も一緒にダウンロードします。対応言語は 14 で、辞書は文字起こし後のテキストだけを修正します。",
+    cohereNote: (engineMb: number) =>
+      `Cohere モデルは初回に CrispASR エンジン（約 ${engineMb} MB）も一緒にダウンロードします。対応言語は 14 で、辞書は文字起こし後のテキストだけを修正します。`,
     languageWarning: (language: string) =>
       `音声入力の言語（${language}）はこのモデルでは使えません。「音声入力」で変更してください。`,
     downloadCohereGpu: "Cohere GPU エンジンをダウンロード（約 800 MB）",
@@ -2227,8 +2227,8 @@ const zh: Messages = {
     deleteTitle: "删除模型",
     deleteMessage: (label: string) => `删除模型 ${label}？之后可以重新下载。`,
     languagesPill: (count: number) => `${count} 种语言`,
-    cohereNote:
-      "Cohere 模型首次下载时还会下载 CrispASR 引擎（约 10 MB）。它们支持 14 种语言，词典只在转写后修正文本。",
+    cohereNote: (engineMb: number) =>
+      `Cohere 模型首次下载时还会下载 CrispASR 引擎（约 ${engineMb} MB）。它们支持 14 种语言，词典只在转写后修正文本。`,
     languageWarning: (language: string) =>
       `听写语言（${language}）无法用于此模型。请在“听写”中更改。`,
     downloadCohereGpu: "下载 Cohere GPU 引擎（约 800 MB）",

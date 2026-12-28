@@ -2,7 +2,7 @@
   import { onMount } from "svelte";
   import { listen } from "@tauri-apps/api/event";
   import { formatAccelerator, getHotkey, type HotkeyConfig } from "../../hotkey";
-  import { i18n } from "../../i18n";
+  import { i18n, isMac } from "../../i18n";
   import { getStats, resetStats, type UsageStats } from "../../stats";
   import { gpuEngineStatus, warmStatus, type GpuStatus, type WarmStatus } from "../../stt";
   import {
@@ -221,7 +221,7 @@
         <Pill tone={gpu.downloaded ? "success" : "accent"}>
           {gpu.downloaded ? $i18n.overview.gpuReady : $i18n.overview.gpuMissingEngine}
         </Pill>
-      {:else}
+      {:else if !isMac}
         <Pill tone="neutral">{$i18n.overview.cpuOnly}</Pill>
       {/if}
     </div>

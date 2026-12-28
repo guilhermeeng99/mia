@@ -628,16 +628,21 @@ fn extract_zip(zip: &Path, tmp: &Path) -> Result<(), String> {
     }
 }
 
-/// Copy an engine build's executable + sibling DLLs (found by locating `exe_name`)
-/// into `dest`. DLLs first, the executable last: an interrupted copy never leaves
-/// an executable that looks installed without its DLLs.
+/// True for a shared library an engine executable links against (Windows or macOS).
+fn is_shared_library(name: &str) -> bool {
+    let name = name.to_ascii_lowercase();
+    name.ends_with(".dll") || name.ends_with(".dylib")
+}
+
+/// Copy an engine build's executable + sibling libraries (found by locating `exe_name`)
+/// into `dest`. Libraries first, the executable last: an interrupted copy never leaves
+/// an executable that looks installed without its libraries.
 fn copy_engine_files(extracted: &Path, dest: &Path, exe_name: &str) -> Result<(), String> {
     let exe = find_file(extracted, exe_name).ok_or_else(|| format!("{exe_name} not in archive"))?;
     let src = exe.parent().ok_or("bad archive layout")?;
     for entry in std::fs::read_dir(src).map_err(|e| e.to_string())?.flatten() {
         let name = entry.file_name();
-        let is_dll = name.to_str().is_some_and(|n| n.to_ascii_lowercase().ends_with(".dll"));
-        if is_dll {
+        if name.to_str().is_some_and(is_shared_library) {
             std::fs::copy(entry.path(), dest.join(&name)).map_err(|e| e.to_string())?;
         }
     }
@@ -649,9 +654,9 @@ fn copy_engine_files(extracted: &Path, dest: &Path, exe_name: &str) -> Result<()
     Ok(())
 }
 
-/// Download a pinned engine zip into `dir`, verify its SHA-256, extract it and
-/// install the executable + DLLs. Shared by the whisper CUDA engine and both
-/// CrispASR builds; the zip and the extract folder are always removed.
+/// Download a pinned engine archive (zip or tar.gz) into `dir`, verify its SHA-256, extract it and
+/// install the executable + libraries. Shared by the whisper CUDA engine and every
+/// CrispASR build; the archive and the extract folder are always removed.
 fn install_engine_zip(
     dir: &Path,
     url: &str,
@@ -723,7 +728,7 @@ fn install_lock(lock: &'static Mutex<()>) -> std::sync::MutexGuard<'static, ()> 
     lock.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
-/// CPU and CUDA install folders of CrispASR in app-data.
+/// Base (CPU, or Metal on macOS) and CUDA install folders of CrispASR in app-data.
 fn crisp_dirs(app: &AppHandle) -> Result<(PathBuf, PathBuf), String> {
     let data = app.path().app_data_dir().map_err(|e| e.to_string())?;
     Ok((data.join("engine-crispasr"), data.join("engine-crispasr-cuda")))
@@ -744,18 +749,20 @@ fn pick_crisp_exe(cpu_dir: &Path, cuda_dir: &Path) -> Option<(PathBuf, bool)> {
 fn crisp_exe(app: &AppHandle) -> Result<(PathBuf, bool), String> {
     let (cpu_dir, cuda_dir) = crisp_dirs(app)?;
     pick_crisp_exe(&cpu_dir, &cuda_dir)
+        // The macOS base build always runs on Metal, so it is GPU too.
+        .map(|(exe, cuda)| (exe, cuda || cfg!(target_os = "macos")))
         .ok_or_else(|| "engine not downloaded: CrispASR (download the Cohere model again)".to_string())
 }
 
 /// Make sure a CrispASR build exists before a Cohere model is usable: keep an
-/// installed CUDA or CPU build, else fetch the CPU build that fits this processor
-/// (~10 MB; AVX2 build or the legacy one).
+/// installed build, else fetch the base one for this system (~10 MB CPU build on
+/// Windows, ~19 MB Metal build on macOS).
 fn ensure_crisp_engine(cpu_dir: &Path, cuda_dir: &Path, cancelled: &AtomicBool) -> Result<(), String> {
     let _install = install_lock(&CRISP_CPU_INSTALL);
     if pick_crisp_exe(cpu_dir, cuda_dir).is_some() {
         return Ok(());
     }
-    let asset = crispasr::cpu_asset(crispasr::host_has_avx2_fma());
+    let asset = crispasr::base_asset(cfg!(target_os = "macos"), crispasr::host_has_avx2_fma());
     install_engine_zip(cpu_dir, asset.url, asset.sha256, crispasr::CRISP_BIN, None, cancelled)
 }
 
@@ -981,7 +988,7 @@ fn whisper_launch(app: &AppHandle, def: &ModelDef, port: u16, threads: usize) ->
     Ok(Launch { exe, args, gpu, readiness: Readiness::TcpAccept, timeout: warm_timeout(def.id) })
 }
 
-/// CrispASR launch for a Cohere model (the CUDA build when installed).
+/// CrispASR launch for a Cohere model (the CUDA build when installed; Metal on macOS).
 fn cohere_launch(app: &AppHandle, def: &ModelDef, port: u16, threads: usize) -> Result<Launch, String> {
     let model_path = require_model(app, def.id)?;
     let vad_path = require_vad(app)?;
@@ -991,7 +998,7 @@ fn cohere_launch(app: &AppHandle, def: &ModelDef, port: u16, threads: usize) -> 
 }
 
 /// Whether `model` would start on a GPU build right now: the CUDA build is preferred
-/// once installed (the macOS whisper build is always Metal).
+/// once installed (both macOS engines are always Metal).
 fn wants_gpu(app: &AppHandle, def: &ModelDef) -> Result<bool, String> {
     match def.family {
         ModelFamily::Whisper => {
@@ -1360,19 +1367,21 @@ mod tests {
     }
 
     #[test]
-    fn copy_engine_files_installs_exe_and_dlls_only() {
+    fn copy_engine_files_installs_exe_and_libraries_only() {
         let root = temp_dir("copy");
         let src = root.join("extract").join("build");
         let dest = root.join("dest");
         std::fs::create_dir_all(&src).unwrap();
         std::fs::create_dir_all(&dest).unwrap();
-        for f in ["crispasr.exe", "ggml.dll", "OpenBLAS.DLL", "crispasr-quantize.exe", "LICENSE"] {
+        for f in ["crispasr.exe", "ggml.dll", "OpenBLAS.DLL", "libc2pa_c.dylib", "crispasr-quantize.exe", "LICENSE"] {
             std::fs::write(src.join(f), b"x").unwrap();
         }
         copy_engine_files(&root.join("extract"), &dest, "crispasr.exe").unwrap();
         assert!(dest.join("crispasr.exe").exists());
         assert!(dest.join("ggml.dll").exists());
         assert!(dest.join("OpenBLAS.DLL").exists());
+        // Without it the macOS build dies in the loader.
+        assert!(dest.join("libc2pa_c.dylib").exists());
         assert!(!dest.join("crispasr-quantize.exe").exists());
         assert!(!dest.join("LICENSE").exists());
         assert!(!dest.join("crispasr.exe.part").exists());
