@@ -22,14 +22,18 @@
   import Button from "../ui/Button.svelte";
   import Card from "../ui/Card.svelte";
   import ConfirmDialog from "../ui/ConfirmDialog.svelte";
+  import Field from "../ui/Field.svelte";
+  import ModelDetails from "../ModelDetails.svelte";
   import PageHeader from "../ui/PageHeader.svelte";
   import Pill from "../ui/Pill.svelte";
+  import Select from "../ui/Select.svelte";
   import {
     formatScore,
     formatSizeMb,
     modelScores,
     scoreBand,
     WHISPER_LANGUAGE_COUNT,
+    type ModelScores,
     type Score,
     type ScoreBand,
   } from "../../modelScores";
@@ -102,6 +106,44 @@
       : null,
   );
   const hasCohereDownloaded = $derived(models.some((m) => m.engine === "cohere" && m.downloaded));
+
+  // The list filter follows the dictation language until the user picks another one here;
+  // it only changes what is shown, never the dictation language itself.
+  let languageFilter = $state("auto");
+  $effect(() => {
+    languageFilter = $dictationLanguage;
+  });
+  const filterOptions = $derived(
+    dictationLanguageOptions($i18n).map((o) =>
+      o.value === "auto" ? { ...o, label: $i18n.models.allLanguages } : o,
+    ),
+  );
+  const filterLabel = $derived(filterOptions.find((o) => o.value === languageFilter)?.label ?? "");
+  // The selected model and a running download stay listed: hiding them would hide the
+  // reason dictation fails, or the cancel button.
+  const visibleModels = $derived(
+    models.filter(
+      (m) =>
+        languageSupported(m, languageFilter) || m.id === activeModel || m.id === downloading,
+    ),
+  );
+  const hiddenCount = $derived(models.length - visibleModels.length);
+  let expandedModel = $state<string | null>(null);
+
+  function toggleDetails(id: string) {
+    expandedModel = expandedModel === id ? null : id;
+  }
+
+  function scoreLines(model: WhisperModel, scores: ModelScores | null): string[] {
+    if (!scores) return [];
+    const labels = $i18n.models.scores;
+    return [
+      scoreTitle(labels.precision, scores.precision),
+      scoreTitle(runsOnGpu(model) ? labels.speedGpu : labels.speedCpu, scores.speed),
+      scoreTitle(labels.lightness, scores.lightness),
+      scoreTitle(labels.overall, scores.overall),
+    ];
+  }
 
   function activeModelLabel() {
     return models.find((model) => model.id === activeModel)?.label ?? activeModel;
@@ -286,20 +328,58 @@
     {#if blockedLanguage}
       <p class="mt-2 text-body text-danger">⚠ {$i18n.models.languageWarning(blockedLanguage)}</p>
     {/if}
+    <Field label={$i18n.models.filterLabel} class="mt-4 max-w-xs">
+      <Select
+        options={filterOptions}
+        value={languageFilter}
+        onchange={(value) => (languageFilter = value)}
+      />
+    </Field>
+    {#if hiddenCount > 0}
+      <p class="mt-2 text-body text-ink-soft">
+        {$i18n.models.hiddenByFilter(hiddenCount, filterLabel)}
+      </p>
+    {/if}
     <ul class="mt-4 flex flex-col gap-3">
-      {#each models as model (model.id)}
+      {#each visibleModels as model (model.id)}
+        {@const expanded = expandedModel === model.id}
         {@const active = activeModel === model.id}
         {@const scores = modelScores(model, runsOnGpu(model), smallestMb)}
         <li
-          class="group grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-4 rounded-card border-2 px-4 py-3
+          class="group relative grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-4 rounded-card border-2 px-4 py-3
                  {active ? 'border-spring-mid bg-spring-light' : 'border-charcoal bg-canvas'}"
         >
           <div class="flex min-w-0 flex-col gap-1">
-            <span class="text-body-lg font-bold {active ? 'text-success' : ''}">
+            <!-- The button's ::after covers the whole card, so a click anywhere opens the
+                 details; the card's own actions sit above it (z-10). -->
+            <button
+              type="button"
+              class="flex items-center gap-2 text-left text-body-lg font-bold outline-none
+                     after:absolute after:inset-0 after:cursor-pointer after:rounded-card
+                     focus-visible:after:ring-4 focus-visible:after:ring-pumpkin/45
+                     {active ? 'text-success' : ''}"
+              aria-expanded={expanded}
+              aria-controls={expanded ? `model-details-${model.id}` : undefined}
+              onclick={() => toggleDetails(model.id)}
+            >
               {active ? $i18n.models.selectedPrefix : ""}{model.label}
-            </span>
+              <svg
+                class="shrink-0 transition-transform {expanded ? 'rotate-180' : ''}"
+                width="14"
+                height="14"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="3"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <polyline points="6 9 12 15 18 9" />
+              </svg>
+            </button>
             <span class="text-body text-ink-soft">{metaLine(model)}</span>
-            <div class="mt-1 flex flex-wrap items-center gap-2">
+            <div class="relative z-10 mt-1 flex w-fit flex-wrap items-center gap-2">
               {#if model.downloaded}
                 {#if active}
                   <Pill tone="success">{$i18n.generic.selected}</Pill>
@@ -373,6 +453,14 @@
             >
               {scoreText(scores.overall)}
             </span>
+          {/if}
+          {#if expanded}
+            <ModelDetails
+              id={`model-details-${model.id}`}
+              {model}
+              highlight={languageFilter}
+              scoreLines={scoreLines(model, scores)}
+            />
           {/if}
         </li>
       {/each}

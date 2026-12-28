@@ -206,6 +206,21 @@ const en = {
     gpuHint: "~7-10x faster; engine changes on the next speech.",
     deleteTitle: "Delete model",
     deleteMessage: (label: string) => `Delete model ${label}? You can download it again later.`,
+    filterLabel: "Show models for",
+    allLanguages: "All languages",
+    hiddenByFilter: (count: number, language: string) =>
+      `${count} ${count === 1 ? "model does" : "models do"} not understand ${language} and ${count === 1 ? "is" : "are"} hidden.`,
+    details: {
+      languages: "Languages",
+      moreLanguages: (count: number) => `And ${count} more, through automatic detection.`,
+      unsupported: (list: string) => `Does not understand: ${list}.`,
+      dictionary: "Personal dictionary",
+      dictionaryBias:
+        "Helps the model recognize your words while it listens, and fixes the text afterwards.",
+      dictionaryAfter:
+        "Only fixes the text after transcription; it cannot help the model recognize a word.",
+      scores: "Scores",
+    },
     languagesPill: (count: number) => `${count} languages`,
     cohereNote: (engineMb: number) =>
       `Cohere models also download the CrispASR engine (~${engineMb} MB) the first time. They understand 14 languages, and the dictionary only fixes the text after transcription.`,
@@ -493,6 +508,21 @@ const pt: Messages = {
     deleteTitle: "Deletar modelo",
     deleteMessage: (label: string) =>
       `Deletar o modelo ${label}? Você poderá baixar novamente depois.`,
+    filterLabel: "Mostrar modelos para",
+    allLanguages: "Todos os idiomas",
+    hiddenByFilter: (count: number, language: string) =>
+      `${count} ${count === 1 ? "modelo não entende" : "modelos não entendem"} ${language} e ${count === 1 ? "está oculto" : "estão ocultos"}.`,
+    details: {
+      languages: "Idiomas",
+      moreLanguages: (count: number) => `E mais ${count}, pela detecção automática.`,
+      unsupported: (list: string) => `Não entende: ${list}.`,
+      dictionary: "Dicionário pessoal",
+      dictionaryBias:
+        "Ajuda o modelo a reconhecer suas palavras enquanto ouve e corrige o texto depois.",
+      dictionaryAfter:
+        "Só corrige o texto depois da transcrição; não ajuda o modelo a reconhecer a palavra.",
+      scores: "Notas",
+    },
     languagesPill: (count: number) => `${count} idiomas`,
     cohereNote: (engineMb: number) =>
       `Os modelos Cohere também baixam o motor CrispASR (~${engineMb} MB) na primeira vez. Eles entendem 14 idiomas, e o dicionário só corrige o texto depois da transcrição.`,
@@ -785,6 +815,21 @@ const es: Messages = {
     deleteTitle: "Eliminar modelo",
     deleteMessage: (label: string) =>
       `¿Eliminar el modelo ${label}? Podrás descargarlo de nuevo después.`,
+    filterLabel: "Mostrar modelos para",
+    allLanguages: "Todos los idiomas",
+    hiddenByFilter: (count: number, language: string) =>
+      `${count} ${count === 1 ? "modelo no entiende" : "modelos no entienden"} ${language} y ${count === 1 ? "está oculto" : "están ocultos"}.`,
+    details: {
+      languages: "Idiomas",
+      moreLanguages: (count: number) => `Y ${count} más, con la detección automática.`,
+      unsupported: (list: string) => `No entiende: ${list}.`,
+      dictionary: "Diccionario personal",
+      dictionaryBias:
+        "Ayuda al modelo a reconocer tus palabras mientras escucha y corrige el texto después.",
+      dictionaryAfter:
+        "Solo corrige el texto después de la transcripción; no ayuda al modelo a reconocer la palabra.",
+      scores: "Notas",
+    },
     languagesPill: (count: number) => `${count} idiomas`,
     cohereNote: (engineMb: number) =>
       `Los modelos Cohere también descargan el motor CrispASR (~${engineMb} MB) la primera vez. Entienden 14 idiomas y el diccionario solo corrige el texto después de la transcripción.`,
@@ -1079,6 +1124,21 @@ const fr: Messages = {
     deleteTitle: "Supprimer le modèle",
     deleteMessage: (label: string) =>
       `Supprimer le modèle ${label} ? Vous pourrez le retélécharger plus tard.`,
+    filterLabel: "Afficher les modèles pour",
+    allLanguages: "Toutes les langues",
+    hiddenByFilter: (count: number, language: string) =>
+      `${count} ${count === 1 ? "modèle ne comprend pas cette langue et est masqué" : "modèles ne comprennent pas cette langue et sont masqués"} (${language}).`,
+    details: {
+      languages: "Langues",
+      moreLanguages: (count: number) => `Et ${count} de plus, par détection automatique.`,
+      unsupported: (list: string) => `Ne comprend pas : ${list}.`,
+      dictionary: "Dictionnaire personnel",
+      dictionaryBias:
+        "Aide le modèle à reconnaître vos mots pendant l'écoute, puis corrige le texte.",
+      dictionaryAfter:
+        "Corrige seulement le texte après la transcription ; il n'aide pas le modèle à reconnaître un mot.",
+      scores: "Notes",
+    },
     languagesPill: (count: number) => `${count} langues`,
     cohereNote: (engineMb: number) =>
       `Les modèles Cohere téléchargent aussi le moteur CrispASR (~${engineMb} Mo) la première fois. Ils comprennent 14 langues, et le dictionnaire ne corrige le texte qu'après la transcription.`,
@@ -1377,6 +1437,21 @@ const de: Messages = {
     deleteTitle: "Modell löschen",
     deleteMessage: (label: string) =>
       `Modell ${label} löschen? Sie können es später erneut herunterladen.`,
+    filterLabel: "Modelle anzeigen für",
+    allLanguages: "Alle Sprachen",
+    hiddenByFilter: (count: number, language: string) =>
+      `${count} ${count === 1 ? "Modell versteht" : "Modelle verstehen"} ${language} nicht und ${count === 1 ? "ist" : "sind"} ausgeblendet.`,
+    details: {
+      languages: "Sprachen",
+      moreLanguages: (count: number) => `Und ${count} weitere über die automatische Erkennung.`,
+      unsupported: (list: string) => `Versteht nicht: ${list}.`,
+      dictionary: "Persönliches Wörterbuch",
+      dictionaryBias:
+        "Hilft dem Modell, Ihre Wörter beim Zuhören zu erkennen, und korrigiert danach den Text.",
+      dictionaryAfter:
+        "Korrigiert den Text erst nach der Transkription; hilft dem Modell nicht beim Erkennen.",
+      scores: "Noten",
+    },
     languagesPill: (count: number) => `${count} Sprachen`,
     cohereNote: (engineMb: number) =>
       `Cohere-Modelle laden beim ersten Mal auch die CrispASR-Engine (~${engineMb} MB) herunter. Sie verstehen 14 Sprachen, und das Wörterbuch korrigiert den Text erst nach der Transkription.`,
@@ -1666,6 +1741,21 @@ const it: Messages = {
     deleteTitle: "Elimina modello",
     deleteMessage: (label: string) =>
       `Eliminare il modello ${label}? Potrai scaricarlo di nuovo più tardi.`,
+    filterLabel: "Mostra modelli per",
+    allLanguages: "Tutte le lingue",
+    hiddenByFilter: (count: number, language: string) =>
+      `${count} ${count === 1 ? "modello non capisce questa lingua ed è nascosto" : "modelli non capiscono questa lingua e sono nascosti"} (${language}).`,
+    details: {
+      languages: "Lingue",
+      moreLanguages: (count: number) => `E altre ${count}, con il rilevamento automatico.`,
+      unsupported: (list: string) => `Non capisce: ${list}.`,
+      dictionary: "Dizionario personale",
+      dictionaryBias:
+        "Aiuta il modello a riconoscere le tue parole mentre ascolta e poi corregge il testo.",
+      dictionaryAfter:
+        "Corregge il testo solo dopo la trascrizione; non aiuta il modello a riconoscere la parola.",
+      scores: "Voti",
+    },
     languagesPill: (count: number) => `${count} lingue`,
     cohereNote: (engineMb: number) =>
       `I modelli Cohere scaricano anche il motore CrispASR (~${engineMb} MB) la prima volta. Capiscono 14 lingue e il dizionario corregge il testo solo dopo la trascrizione.`,
@@ -1948,6 +2038,19 @@ const ja: Messages = {
     gpuHint: "約7-10倍高速。次の発話からエンジンが切り替わります。",
     deleteTitle: "モデルを削除",
     deleteMessage: (label: string) => `${label} モデルを削除しますか？後で再ダウンロードできます。`,
+    filterLabel: "対応言語で絞り込む",
+    allLanguages: "すべての言語",
+    hiddenByFilter: (count: number, language: string) =>
+      `${language}に対応していない ${count} 個のモデルを非表示にしています。`,
+    details: {
+      languages: "対応言語",
+      moreLanguages: (count: number) => `ほかに ${count} 言語（自動検出）。`,
+      unsupported: (list: string) => `非対応：${list}。`,
+      dictionary: "個人辞書",
+      dictionaryBias: "聞き取り中に単語の認識を助け、その後テキストも修正します。",
+      dictionaryAfter: "文字起こし後のテキストだけを修正します。単語の認識は助けません。",
+      scores: "スコア",
+    },
     languagesPill: (count: number) => `${count} 言語`,
     cohereNote: (engineMb: number) =>
       `Cohere モデルは初回に CrispASR エンジン（約 ${engineMb} MB）も一緒にダウンロードします。対応言語は 14 で、辞書は文字起こし後のテキストだけを修正します。`,
@@ -2226,6 +2329,19 @@ const zh: Messages = {
     gpuHint: "约快 7-10 倍；下一次语音开始切换引擎。",
     deleteTitle: "删除模型",
     deleteMessage: (label: string) => `删除模型 ${label}？之后可以重新下载。`,
+    filterLabel: "显示支持此语言的模型",
+    allLanguages: "所有语言",
+    hiddenByFilter: (count: number, language: string) =>
+      `已隐藏 ${count} 个不支持${language}的模型。`,
+    details: {
+      languages: "支持的语言",
+      moreLanguages: (count: number) => `另有 ${count} 种，通过自动检测支持。`,
+      unsupported: (list: string) => `不支持：${list}。`,
+      dictionary: "个人词典",
+      dictionaryBias: "在识别时帮助模型认出您的词语，并在之后修正文本。",
+      dictionaryAfter: "仅在转写后修正文本，无法帮助模型识别词语。",
+      scores: "评分",
+    },
     languagesPill: (count: number) => `${count} 种语言`,
     cohereNote: (engineMb: number) =>
       `Cohere 模型首次下载时还会下载 CrispASR 引擎（约 ${engineMb} MB）。它们支持 14 种语言，词典只在转写后修正文本。`,
