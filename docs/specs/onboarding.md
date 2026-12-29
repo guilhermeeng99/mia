@@ -284,7 +284,7 @@ Hotkey step: Idle(default prefilled) → Recording(capturing chord) → Bound(ch
 ## 8. Testing Checklist
 
 - **Rust** (`cargo test`, no I/O — pure helpers only):
-  - [ ] `MODELS` registry lookup + `recommended` flag (= `small`), `model_url`/`model_filename` builders
+  - [ ] `MODELS` registry lookup + `recommended` flag (= `small`), `stt_catalog::model_def` (file + URL per model)
   - [ ] size/RAM label formatter for each model size
   - [ ] `HotkeyChord` parse ↔ serialize round-trip; conflict-detection logic
   - [ ] `MicState` / `GpuInfo` mapping from probe inputs to UI states (Granted/Denied/Unknown/NoDevice)

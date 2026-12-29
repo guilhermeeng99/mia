@@ -9,6 +9,7 @@
 pub mod app_styles;
 pub mod audio;
 pub mod cleanup;
+pub mod crispasr;
 pub mod dictation;
 pub mod dictionary;
 pub mod history;
@@ -27,6 +28,7 @@ pub mod snippets;
 pub mod sounds;
 pub mod stats;
 pub mod stt;
+pub mod stt_catalog;
 pub mod text_match;
 pub mod tray;
 pub mod vad;
@@ -91,8 +93,8 @@ fn reveal_main_window(app: &tauri::AppHandle, start_hidden: bool) {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
-        // The warm whisper-server lives once in managed state, shared across
-        // every utterance (ADR-004) — never a cold spawn per utterance.
+        // The warm speech engine (whisper-server or CrispASR) lives once in managed
+        // state, shared across every utterance (ADR-004) — never a cold spawn per utterance.
         .manage(stt::SttState::default())
         .manage(audio::CaptureState::default())
         // Focused-app captured at session start → per-app style + UIPI checks (dictation.rs).
@@ -275,6 +277,7 @@ pub fn run() {
             stt::delete_whisper_model,
             stt::gpu_engine_status,
             stt::download_gpu_engine,
+            stt::download_cohere_gpu_engine,
             stt::warm_status,
         ])
         .build(tauri::generate_context!())
@@ -283,7 +286,7 @@ pub fn run() {
 }
 
 /// App-lifecycle events the window handler can't see. On macOS, Cmd+Q / the app menu's
-/// Quit bypass the tray's `quit_app`, so the warm whisper-server is stopped here too
+/// Quit bypass the tray's `quit_app`, so the warm speech engine is stopped here too
 /// (`Drop` does not run on exit); and reopening the app (Dock click, or launching it
 /// again from Finder while the Hub is hidden in the menu bar) must bring the Hub back.
 fn on_run_event(app: &tauri::AppHandle, event: tauri::RunEvent) {

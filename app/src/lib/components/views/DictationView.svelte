@@ -15,6 +15,12 @@
     type ActivationMode,
     type HotkeyConfig,
   } from "../../hotkey";
+  import {
+    activeModel,
+    dictationLanguage,
+    languageSupported,
+    refreshActiveModel,
+  } from "../../activeModel";
   import { dictationLanguageOptions, i18n } from "../../i18n";
   import {
     getSettings,
@@ -62,6 +68,16 @@
     ...devices.map((d) => ({ value: d.id, label: d.name + (d.isDefault ? ` · ${$i18n.dictation.defaultDeviceSuffix}` : "") })),
   ]);
 
+  // With a Cohere model only 14 languages work; the others are shown disabled.
+  const languageOptions = $derived(
+    dictationLanguageOptions($i18n).map((o) => ({
+      ...o,
+      disabled: !languageSupported($activeModel, o.value),
+    })),
+  );
+  const languageBlocked = $derived(
+    general !== null && !languageSupported($activeModel, general.defaultLanguage),
+  );
 
   function fail(e: unknown) {
     error = String(e);
@@ -169,6 +185,7 @@
         general: { ...general, defaultLanguage: value as GeneralSettings["defaultLanguage"] },
       });
       general = s.general;
+      dictationLanguage.set(s.general.defaultLanguage);
     } catch (e) {
       fail(e);
     }
@@ -262,6 +279,7 @@
         selectedDevice = s.audio.inputDevice === "default" ? "" : s.audio.inputDevice;
       })
       .catch(fail);
+    refreshActiveModel().catch(fail);
     // Always drop the global capture-phase keydown listener if the view unmounts while
     // still recording a chord (switching sidebar views destroys this component) — else
     // it leaks and keeps capturing keys against a dead component.
@@ -376,12 +394,18 @@
     <div class="mt-4">
       <Field label={$i18n.dictation.languageField}>
         <Select
-          options={dictationLanguageOptions($i18n)}
+          options={languageOptions}
           value={general?.defaultLanguage ?? "auto"}
           disabled={!general}
           onchange={setLanguage}
         />
       </Field>
+      {#if $activeModel?.languages}
+        <p class="mt-2 text-body text-ink-soft">{$i18n.dictation.languageLimited($activeModel.label)}</p>
+      {/if}
+      {#if languageBlocked && $activeModel}
+        <p class="mt-2 text-body text-danger">⚠ {$i18n.dictation.languageUnsupported($activeModel.label)}</p>
+      {/if}
     </div>
   </Card>
 

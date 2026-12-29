@@ -1,0 +1,85 @@
+name: Local macOS
+on:
+  workflow_dispatch:
+  push:
+    branches: [thize/chore-sync-local-changes]
+    paths: ['app/**', '.github/workflows/local-macos.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: app/src-tauri
+
+      - name: Install app dependencies
+        working-directory: app
+        run: bun install --frozen-lockfile
+
+      - name: Cache whisper-server (Metal build)
+        uses: actions/cache@v4
+        with:
+          path: app/src-tauri/binaries/whisper-server-aarch64-apple-darwin
+          key: whisper-server-macos-arm64-${{ hashFiles('app/scripts/fetch-binaries.mjs') }}
+
+      - name: Build whisper-server (Metal, static)
+        working-directory: app
+        run: node scripts/fetch-binaries.mjs
+
+      - name: Build at the current public version
+        working-directory: app
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(gh release view --json tagName -q .tagName)
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          config=$(jq -cn --arg version "${tag#v}" '{version:$version,bundle:{createUpdaterArtifacts:false}}')
+          bun run tauri build --bundles app --config "$config"
+
+      - name: Sign with the release certificate
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+        run: |
+          set -euo pipefail
+          : "${APPLE_CERTIFICATE:?}" "${APPLE_SIGNING_IDENTITY:?}"
+          keychain="$RUNNER_TEMP/mia-signing.keychain-db"
+          keychain_password="$(openssl rand -base64 24)"
+          echo "$APPLE_CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/mia-signing.p12"
+          security create-keychain -p "$keychain_password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$keychain_password" "$keychain"
+          security import "$RUNNER_TEMP/mia-signing.p12" -k "$keychain" \
+          -P "$APPLE_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s \
+          -k "$keychain_password" "$keychain" > /dev/null
+          # Put it on the search list so `codesign -s <identity>` finds it.
+          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+          rm "$RUNNER_TEMP/mia-signing.p12"
+          security find-identity -p codesigning "$keychain"
+          trap 'security delete-keychain "$keychain"' EXIT
+          bundle=app/src-tauri/target/release/bundle/macos/MIA.app
+          codesign --force --options runtime --sign "$APPLE_SIGNING_IDENTITY" "$bundle/Contents/MacOS/whisper-server"
+          codesign --force --options runtime --entitlements app/src-tauri/Entitlements.plist --sign "$APPLE_SIGNING_IDENTITY" "$bundle"
+          codesign --verify --strict --deep -R='identifier "com.guilhermeeng99.mia" and certificate root = H"bd91646e7a3dd8b37c3eb3a203d6ffc3f572e261"' "$bundle"
+          ditto -c -k --keepParent "$bundle" MIA.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mia-local-macos
+          path: MIA.zip
+          retention-days: 1
+          if-no-files-found: error
