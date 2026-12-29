@@ -250,9 +250,13 @@ fn stt_lang(lang: DefaultLanguage) -> Option<String> {
     }
 }
 
-fn cleanup_lang(lang: DefaultLanguage) -> crate::cleanup::Lang {
+/// The rule set for the cleanup: the pinned language, or with Automatic the one the
+/// engine detected in this utterance.
+fn cleanup_lang(lang: DefaultLanguage, detected: Option<&str>) -> crate::cleanup::Lang {
     match lang {
-        DefaultLanguage::Auto => crate::cleanup::Lang::Other,
+        DefaultLanguage::Auto => {
+            detected.map_or(crate::cleanup::Lang::Other, crate::cleanup::lang_from_code)
+        }
         DefaultLanguage::Pt => crate::cleanup::Lang::PtBr,
         DefaultLanguage::En => crate::cleanup::Lang::En,
         _ => crate::cleanup::Lang::Other,
@@ -492,24 +496,26 @@ fn run_dictation_tail(
     // (spelling nudge) AND the post-STT replacement set (custom-dictionary.md).
     let (entries, dsettings) = dict.snapshot()?;
     let bias = crate::dictionary::build_bias_prompt(&entries, &dsettings);
-    let raw = match crate::stt::transcribe_chunk(
+    let heard = match crate::stt::transcribe_chunk(
         &stt_state,
         &samples,
         lang.as_deref(),
         (!bias.is_empty()).then_some(bias.as_str()),
     ) {
-        Ok(raw) => raw,
+        Ok(heard) => heard,
         Err(e) => return Err(fail(&events, e)),
     };
     let stt_end = crate::persist::now_ms();
     crate::dlog!(
-        "[dictation] transcript: {} in {} ms",
-        crate::inject::redact_for_log(&raw),
-        stt_end.saturating_sub(stt_start)
+        "[dictation] transcript: {} in {} ms (language={})",
+        crate::inject::redact_for_log(&heard.text),
+        stt_end.saturating_sub(stt_start),
+        lang.as_deref().or(heard.language.as_deref()).unwrap_or("unknown")
     );
 
     let opts = crate::app_styles::merge_cleanup(cleanup_options(&s.cleanup), style.as_ref());
-    let cleaned = crate::cleanup::clean(&raw, cleanup_lang(lang_pref), &opts);
+    let rules = cleanup_lang(lang_pref, heard.language.as_deref());
+    let cleaned = crate::cleanup::clean(&heard.text, rules, &opts);
     let dicted = crate::dictionary::apply_dictionary(&cleaned, &entries, &dsettings);
     // Snippet expansion is gated by a master switch (settings.general.snippets_enabled).
     let final_text = if s.general.snippets_enabled {
@@ -587,7 +593,7 @@ fn run_dictation_tail(
     events.send(DictationEvent::StateChanged { phase: Phase::Idle });
     show_phase(&app, Phase::Idle, None);
     Ok(build_result(
-        chars, lang, t0, stt_start, stt_end, done, backend,
+        chars, lang.or(heard.language), t0, stt_start, stt_end, done, backend,
     ))
 }
 
@@ -753,19 +759,23 @@ mod tests {
 
     #[test]
     fn cleanup_lang_maps_each_language() {
-        assert_eq!(
-            cleanup_lang(DefaultLanguage::Auto),
-            crate::cleanup::Lang::Other
-        );
-        assert_eq!(
-            cleanup_lang(DefaultLanguage::Pt),
-            crate::cleanup::Lang::PtBr
-        );
-        assert_eq!(cleanup_lang(DefaultLanguage::En), crate::cleanup::Lang::En);
-        assert_eq!(
-            cleanup_lang(DefaultLanguage::Es),
-            crate::cleanup::Lang::Other
-        );
+        use crate::cleanup::Lang;
+        assert_eq!(cleanup_lang(DefaultLanguage::Pt, None), Lang::PtBr);
+        assert_eq!(cleanup_lang(DefaultLanguage::En, None), Lang::En);
+        assert_eq!(cleanup_lang(DefaultLanguage::Es, None), Lang::Other);
+        // A pinned language wins over whatever the reply says.
+        assert_eq!(cleanup_lang(DefaultLanguage::Pt, Some("english")), Lang::PtBr);
+    }
+
+    // Regression: Automatic always got the language-agnostic rules, so the ums and the
+    // spoken punctuation stayed in the text.
+    #[test]
+    fn automatic_cleans_up_in_the_detected_language() {
+        use crate::cleanup::Lang;
+        assert_eq!(cleanup_lang(DefaultLanguage::Auto, Some("portuguese")), Lang::PtBr);
+        assert_eq!(cleanup_lang(DefaultLanguage::Auto, Some("english")), Lang::En);
+        assert_eq!(cleanup_lang(DefaultLanguage::Auto, Some("spanish")), Lang::Other);
+        assert_eq!(cleanup_lang(DefaultLanguage::Auto, None), Lang::Other);
     }
 
     #[test]

@@ -1,7 +1,7 @@
 # Speech-to-Text Feature Spec
 
 > **Status**: Phase 1 — engine implemented (whisper-server sidecar, ADR-004 revised default): model registry + on-demand download (progress `Channel`, `.part` rename), optional CUDA engine fetch, warm server lifecycle (spawn/wait/Drop), in-memory `transcribe_chunk`, and the `warm_status` command — all complete; pure helpers cargo-tested. whisper-rs in-process as a later optimization.
-> **Last updated**: 2026-06-05
+> **Last updated**: 2026-12-29
 > **Coverage**: all sections drafted
 > **Environment**: desktop (Windows, native)
 
@@ -27,7 +27,7 @@ MIA is a live dictation app, so the engine is framed around **audio in → text 
 | **Trigger** | An endpointed utterance handed off from [audio-capture.md](audio-capture.md) (VAD detected speech-end, or push-to-talk released — see [hotkeys.md](hotkeys.md)). The engine itself exposes in-process `warm_model` / `transcribe_chunk` / `unload` helpers; it does not own the hotkey. |
 | **Audio in** | 16 kHz **mono** PCM `f32` samples (cpal capture), already in Whisper's required format — **no ffmpeg, no resample, no temp WAV**. One utterance's worth of samples per `transcribe_chunk`. |
 | **Text in** | N/A (the transcript is produced here). |
-| **Text out** | Raw UTF-8 transcript string + detected/forced language code, returned to the dictation orchestrator → cleanup → injection. Never written to disk. |
+| **Text out** | Raw UTF-8 transcript string + the detected language by name (none when it was forced), returned to the dictation orchestrator → cleanup → injection. Never written to disk. |
 | **Target** | The dictation pipeline (in-process). Not a window — injection is a separate stage. |
 | **Language** | Auto-detect (default) or forced; **pt-BR** and **English** first-class; ~99 Whisper languages supported. |
 
@@ -55,8 +55,8 @@ struct GpuStatus { gpu_present: bool, downloaded: bool } // nvcuda.dll present; 
 #[derive(serde::Serialize)]
 struct WarmStatus { loaded: bool, model: Option<String>, backend: String } // "whisperRs" | "whisperServer"; gpu flag
 
-#[derive(serde::Serialize)]
-struct Transcript { text: String, language: String } // raw transcript + detected/forced code
+#[derive(Debug, PartialEq, Eq)]
+struct Transcript { text: String, language: Option<String> } // raw transcript + the detected language, by name ("portuguese"); None when it was forced
 
 /// Warm/resident state: the warm whisper-server child (MVP default) — or, later, the
 /// in-process whisper-rs context — plus which model/backend is live. Lives in managed
@@ -112,7 +112,8 @@ fn find_file(dir: &Path, name: &str) -> Option<PathBuf>; // locate exe/DLL in ex
 /// The anti-hallucination policy, adapted from Toolzy's CLI `whisper_args`. With the MVP
 /// whisper-server backend it is expressed as per-request `/inference` form fields —
 /// `inference_fields(language)` emits `temperature=0.0` + `temperature_inc=0.0` (disables the
-/// fallback ladder) + `response_format=json` (+ optional `language`); each call is stateless
+/// fallback ladder) + `language` (the forced code, or `auto`) + `response_format` (`json`, or
+/// `verbose_json` for `auto`: the only reply that names the language); each call is stateless
 /// (no cross-utterance context), and `server_args` starts the warm server. cargo-tested to
 /// assert every anti-hallucination setting is present regardless of language/model. The later
 /// in-process whisper-rs path maps the same policy to `FullParams` (greedy, temperature 0,
@@ -123,7 +124,7 @@ fn server_args(model: &Path, vad_model: &Path, port: u16, threads: usize) -> Vec
 
 - **Backend selection**: the warm **whisper-server** sidecar is the **MVP default** (cmake-free); MIA spawns it once and POSTs PCM to `127.0.0.1` per utterance. **whisper-rs in-process** is the **later optimization** (no IPC/localhost hop, no shell capability), deferred because it builds whisper.cpp via cmake; the same anti-hallucination params map to either backend. The CUDA engine is selected at warm time when `gpu_engine_status` reports it installed (the warm server/engine loads the CUDA build instead of the CPU build) — the dispatch *idea* is Toolzy's `recognize`, but the model is loaded **once** and kept warm, not cold-spawned per run.
 - **Native bits**: the **`whisper-server.exe`** binary plus its sibling whisper.cpp `ggml`/`whisper` DLLs must be present at runtime; they are fetched/placed into `app/src-tauri/binaries/` by `app/scripts/fetch-binaries.mjs` (Toolzy's `fetchExeWithDlls` pattern) and shipped via `tauri.conf.json` `bundle.resources` (Windows x64 only — [ADR-011](architecture.md#adr-011-windows-only-v1)). The whisper-server backend uses a scoped `shell:allow-spawn`; the later in-process whisper-rs path needs **no shell capability** (privacy/attack-surface win).
-- **Error messages** (each maps to a UI/HUD state): `"unknown model: <id>"`, `"model not downloaded: <id>"`, `"model not downloaded: silero VAD"`, `"no model loaded"` (transcribe before warm), `"download failed: …"`, `"whisper engine failed: <reason>"`.
+- **Error messages** (each maps to a UI/HUD state): `"unknown model: <id>"`, `"model not downloaded: <id>"`, `"model not downloaded: silero VAD"`, `"no model warm"` (transcribe before warm), `"download failed: …"`, `"whisper engine failed: <reason>"`.
 - **Provenance**: `list_whisper_models`, `download_whisper_model`, `download_file` (`.part` rename + SHA-256 verification), `VAD_FILENAME`/`VAD_URL`, `gpu_engine_status`, `download_gpu_engine`, and the CUDA detect→download→extract→place block are the parts adapted from Toolzy's file transcription engine. The live-only pieces (`warm_model`, `transcribe_chunk`, capture integration, HUD orchestration) are MIA-specific.
 - **UI wrapper**: `app/src/lib/stt.ts` (`warmModel`, `warmStatus`, `unloadModel`, `listWhisperModels`, `downloadWhisperModel`, `gpuEngineStatus`, `downloadGpuEngine`) — one typed `invoke()` per command. The UI holds **no** recognition logic.
 
@@ -134,17 +135,17 @@ fn server_args(model: &Path, vad_model: &Path, port: u16, threads: usize) -> Vec
 Numbered, testable.
 
 1. **Warm once, reuse** — `warm_model` loads the model into RAM and keeps it resident. A subsequent `warm_model` for the **same** model+backend is a no-op (already warm); a **different** model/backend reloads. `transcribe_chunk` reuses the resident model and never reloads it ([ADR-004](architecture.md#adr-004-warmresident-stt-for-live-dictation)).
-2. **No transcription without a warm model** — `transcribe_chunk` returns `Err("no model loaded")` if nothing is warm (the orchestrator warms during onboarding / first hotkey press).
+2. **No transcription without a warm model** — `transcribe_chunk` returns `Err("no model warm")` if nothing is warm (the orchestrator warms during onboarding / first hotkey press).
 3. **Model required on disk** — `warm_model` checks `models/ggml-<id>.bin` exists (`require_model`); if not → `Err("model not downloaded: <id>")` **before** loading. `model_url`/`model_filename` return `None` for an unknown id → `Err("unknown model: <id>")`. The Silero VAD model is checked too → `Err("model not downloaded: silero VAD")`.
 4. **Input format** — `transcribe_chunk` expects 16 kHz **mono** `f32` PCM (cpal native output). No resampling/ffmpeg on the live path; a malformed buffer is a programming error, not a user path.
-5. **Language** — `None` ⇒ auto-detect (Whisper picks); `Some(code)` forces it (e.g. `pt`, `en`). The detected/forced code is returned in `Transcript.language`. pt-BR and English are first-class; ~99 codes accepted (rule 9).
+5. **Language** — `None` ⇒ auto-detect (Whisper picks); `Some(code)` forces it (e.g. `pt`, `en`). Auto-detect has to be **asked for** with `language=auto`: a request without the field is decoded as English, and Portuguese speech comes out translated. The detected language is returned in `Transcript.language` by its English name (`portuguese`), and `cleanup::lang_from_code` turns it into the rule set for [text-cleanup.md](text-cleanup.md). Detecting costs one more encoder pass per utterance (about 1 s with `large-v3-turbo` on an Apple-silicon Mac), so forcing a language is faster. pt-BR and English are first-class; ~99 codes accepted (rule 9).
 6. **Latency-favouring default model** — the recommended live default is `small`/`medium`, **not** Toolzy's `large-v3`. `large-v3-turbo` / `large-v3` are selectable for accuracy at a latency cost. The engine never silently upgrades the model (rule 1).
-7. **Silence gating (anti-hallucination, fixed)** — recognition **always** runs with **Silero VAD**, so only detected speech reaches Whisper; silence / non-speech cannot become invented text. Not user-tunable ([ADR-007](architecture.md#adr-007-on-demand-model-download--cpu-bundled--optional-cuda-engine)). The VAD is **tuned against mid-word cuts**: whisper.cpp's defaults (`min-silence 100 ms`, `pad 30 ms`) split segments on tiny intra-word energy dips and splice the halves. `server_args` therefore passes `--vad-min-silence-duration-ms 2000` + `--vad-speech-pad-ms 400` (faster-whisper's proven values): only a ≥2 s pause splits a segment and each segment keeps 400 ms of edge context, while long leading/trailing silence is still trimmed. Additionally — and this was the actual root cause of transcripts like "cons enso" / "agu enta" — whisper-server terminates every internal decode segment with `\n` in the JSON `text`, and a segment boundary can fall **mid-word** (`"ao cons\nenso…"`). Whisper's tokens carry word spacing themselves (a continuation segment starts without a leading space; a new word starts with one), so `parse_inference_text` **deletes** `\r`/`\n` instead of letting them collapse into spaces, which reconstructs the exact text. Both cargo-tested.
+7. **Silence gating (anti-hallucination, fixed)** — recognition **always** runs with **Silero VAD**, so only detected speech reaches Whisper; silence / non-speech cannot become invented text. Not user-tunable ([ADR-007](architecture.md#adr-007-on-demand-model-download--cpu-bundled--optional-cuda-engine)). The VAD is **tuned against mid-word cuts**: whisper.cpp's defaults (`min-silence 100 ms`, `pad 30 ms`) split segments on tiny intra-word energy dips and splice the halves. `server_args` therefore passes `--vad-min-silence-duration-ms 2000` + `--vad-speech-pad-ms 400` (faster-whisper's proven values): only a ≥2 s pause splits a segment and each segment keeps 400 ms of edge context, while long leading/trailing silence is still trimmed. Additionally — and this was the actual root cause of transcripts like "cons enso" / "agu enta" — whisper-server terminates every internal decode segment with `\n` in the JSON `text`, and a segment boundary can fall **mid-word** (`"ao cons\nenso…"`). Whisper's tokens carry word spacing themselves (a continuation segment starts without a leading space; a new word starts with one), so `parse_inference` **deletes** `\r`/`\n` instead of letting them collapse into spaces, which reconstructs the exact text. Both cargo-tested.
 8. **Deterministic decoding (anti-hallucination, fixed)** — recognition **always** uses greedy decoding (temperature 0), **no temperature fallback ladder**, and **no previous-text conditioning** to stop repetition/looping drift between utterances. With whisper-server this is `temperature=0.0` + `temperature_inc=0.0` per `/inference` (the fallback-ladder kill) plus the fact that each `/inference` call is stateless (no cross-utterance context) — i.e. the same effect as whisper-CLI's `--no-fallback` / `--max-context 0`, but achieved via the server's request fields rather than those literal flags. `inference_fields` always emits them; cargo-tested.
 9. **Empty / no-speech utterance** — if VAD finds no speech, recognition returns an **empty** string (`Ok`, never hallucinated text); the orchestrator injects nothing and returns the HUD to Idle.
 10. **GPU when available** — if `gpu_engine_status.downloaded` is true (and `gpu_present`), `warm_model` loads the **CUDA** engine/build (≈7–10× faster); otherwise the bundled **CPU** build. No NVIDIA ⇒ CPU, transparently.
 11. **Download integrity** — `download_whisper_model`, `download_gpu_engine`, and the release-time CPU binary fetch stream to a `.part` file, verify a pinned SHA-256, and rename only after the hash matches. An interrupted or tampered download leaves **no** trusted model/engine in place. Progress is reported via the `Channel` (reused from Toolzy `download_file`). `list_whisper_models` uses an exact byte-size check for the UI so the Hub opens without hashing multi-GB files; the full SHA-256 check still runs before download reuse, warm-up, and use.
-12. **Unload frees RAM** — `unload` drops the resident context; subsequent `transcribe_chunk` → `Err("no model loaded")` until re-warmed.
+12. **Unload frees RAM** — `unload` drops the resident context; subsequent `transcribe_chunk` → `Err("no model warm")` until re-warmed.
 
 ---
 
@@ -217,7 +218,7 @@ Hub/onboarding (model lifecycle):
 | Chosen model not downloaded | `Err("model not downloaded: <id>")` (no load); UI/onboarding shows the download gate ([onboarding.md](onboarding.md)) |
 | Silero VAD model missing | `Err("model not downloaded: silero VAD")`; downloaded once on the model gate (reused from Toolzy) |
 | Unknown model id | `Err("unknown model: <id>")` (no load) |
-| `transcribe_chunk` before warm | `Err("no model loaded")`; orchestrator warms first |
+| `transcribe_chunk` before warm | `Err("no model warm")`; orchestrator warms first |
 | Silence / VAD detects no speech | empty transcript (`Ok`), no injection, HUD → Idle — never hallucinated text (rule 9) |
 | Download interrupted (offline/cancel) | `.part` discarded; `Err("download failed: …")`; no partial model/engine (rule 11) |
 | NVIDIA driver absent | CUDA engine never offered (`gpu_present=false`); CPU build serves, transparently |
@@ -232,7 +233,7 @@ Hub/onboarding (model lifecycle):
 
 - **Rust** (`cargo test`, no I/O — pure helpers only):
   - [ ] `model_url` / `model_filename` — known ids map to the HF URL + `ggml-<id>.bin`; unknown → `None` (lifted Toolzy tests).
-  - [ ] `inference_fields` — **always** emits `temperature=0.0` + `temperature_inc=0.0` (fallback-ladder kill) (+ optional forced `language`), regardless of language/model; Silero VAD on and stateless per-utterance recognition supply the rest of the policy (rules 7–8).
+  - [ ] `inference_fields` — **always** emits `temperature=0.0` + `temperature_inc=0.0` (fallback-ladder kill) + `language` (forced, or `auto` with the reply that names it), regardless of language/model; Silero VAD on and stateless per-utterance recognition supply the rest of the policy (rules 7–8).
   - [ ] `nvidia_present` / `find_file` — driver detection + locating the CUDA exe/DLLs in an extracted archive (lifted Toolzy tests).
   - [ ] each `Err(String)` path: unknown model, model-not-downloaded, VAD-not-downloaded, no-model-loaded.
   - [ ] warm-state transitions where pure: warm → re-warm same model is a no-op; warm different model reloads; `unload` → not-loaded.
@@ -240,7 +241,7 @@ Hub/onboarding (model lifecycle):
   - [ ] happy path: hotkey → speak → text appears at cursor (pt-BR **and** English).
   - [ ] warm model: second utterance shows **no** model-reload delay (warm, not cold).
   - [ ] HUD reflects the **Transcribing** state (spinner) and surfaces engine errors.
-  - [ ] auto-detect vs forced language both return the right `Transcript.language`.
+  - [ ] auto-detect: Portuguese speech stays Portuguese, and the ums and the spoken punctuation go in both first-class languages, the same as with that language forced.
   - [ ] model download gate shows progress; interrupting leaves no partial model.
   - [ ] CUDA engine: with NVIDIA + engine installed, a `large-v3-turbo`/`large-v3` utterance is markedly faster than CPU; without NVIDIA, CPU serves transparently.
   - [ ] silence / no-speech press → nothing injected (no hallucinated text).

@@ -239,16 +239,24 @@ fn server_args(model: &Path, vad_model: &Path, port: u16, threads: usize) -> Vec
 /// Per-request `/inference` fields enforcing deterministic, faithful decoding.
 /// `prompt` is the custom-dictionary bias text (Whisper's initial prompt) — a
 /// comma-joined term list that nudges spelling of names/jargon (custom-dictionary.md).
+///
+/// `language` None asks the engine to detect it. That has to be said: without the field
+/// whisper-server decodes as English, and speech in another language comes out translated.
+/// The detected language is only named in the `verbose_json` reply.
 fn inference_fields(language: Option<&str>, prompt: Option<&str>) -> Vec<(String, String)> {
     let mut f = vec![
         ("temperature".into(), "0.0".into()),
         // temperature_inc=0 disables whisper's temperature fallback ladder (the
         // whisper-server equivalent of whisper-cli's `--no-fallback`).
         ("temperature_inc".into(), "0.0".into()),
-        ("response_format".into(), "json".into()),
+        ("language".into(), language.unwrap_or("auto").to_string()),
     ];
-    if let Some(lang) = language {
-        f.push(("language".into(), lang.to_string()));
+    if language.is_some() {
+        f.push(("response_format".into(), "json".into()));
+    } else {
+        f.push(("response_format".into(), "verbose_json".into()));
+        // The probabilities would cost one more pass over the audio, and nothing reads them.
+        f.push(("no_language_probabilities".into(), "true".into()));
     }
     if let Some(p) = prompt.map(str::trim).filter(|p| !p.is_empty()) {
         f.push(("prompt".into(), p.to_string()));
@@ -256,20 +264,31 @@ fn inference_fields(language: Option<&str>, prompt: Option<&str>) -> Vec<(String
     f
 }
 
-/// Extract the transcript from a whisper-server JSON reply (`{"text": "..."}`);
-/// falls back to the raw body if it isn't the expected JSON.
+/// What the engine heard: the raw text and, when it was asked to detect the language,
+/// the name it gave it ("portuguese"; see `cleanup::lang_from_code`).
+#[derive(Debug, PartialEq, Eq)]
+pub struct Transcript {
+    pub text: String,
+    pub language: Option<String>,
+}
+
+/// Extract the transcript from a whisper-server JSON reply (`{"text": "..."}`, plus
+/// `"language"` in `verbose_json`); falls back to the raw body if it isn't the expected
+/// JSON.
 ///
 /// whisper-server terminates every internal decode segment with `\n`, and a
 /// segment boundary can fall mid-word ("ao cons\nenso…"). Whisper's tokens keep
 /// word spacing themselves — a continuation segment starts without a leading
 /// space, a new-word segment starts with one — so *deleting* the newlines (not
 /// turning them into spaces) reconstructs the exact text ("consenso").
-fn parse_inference_text(body: &str) -> String {
-    let text = match serde_json::from_str::<serde_json::Value>(body) {
-        Ok(v) => v.get("text").and_then(|t| t.as_str()).unwrap_or("").to_string(),
-        Err(_) => body.to_string(),
-    };
-    text.replace(['\r', '\n'], "").trim().to_string()
+fn parse_inference(body: &str) -> Transcript {
+    let reply = serde_json::from_str::<serde_json::Value>(body).ok();
+    let field = |name: &str| reply.as_ref()?.get(name)?.as_str().map(str::to_string);
+    let text = if reply.is_some() { field("text").unwrap_or_default() } else { body.to_string() };
+    Transcript {
+        text: text.replace(['\r', '\n'], "").trim().to_string(),
+        language: field("language"),
+    }
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -894,13 +913,14 @@ pub fn warm_model_in_background(app: AppHandle, model: String) {
 
 /// Transcribe one endpointed utterance (16 kHz mono f32 PCM) against the warm
 /// server. In-process hot path — called by the dictation orchestrator, NOT a
-/// command, so an utterance never round-trips through the webview.
+/// command, so an utterance never round-trips through the webview. `language` None lets
+/// the engine detect it, which takes one more pass over the audio than a pinned one.
 pub fn transcribe_chunk(
     state: &SttState,
     samples: &[f32],
     language: Option<&str>,
     prompt: Option<&str>,
-) -> Result<String, String> {
+) -> Result<Transcript, String> {
     let port = {
         let guard = state.server.lock().map_err(|_| "stt state poisoned".to_string())?;
         guard.as_ref().ok_or("no model warm")?.port
@@ -923,7 +943,7 @@ pub fn transcribe_chunk(
         .into_reader()
         .read_to_string(&mut text)
         .map_err(|e| e.to_string())?;
-    Ok(parse_inference_text(&text))
+    Ok(parse_inference(&text))
 }
 
 /// Stop the warm server and free its RAM (also runs on app exit via `Drop`).
@@ -1112,8 +1132,11 @@ mod tests {
         assert!(f.iter().any(|(k, v)| k == "temperature" && v == "0.0"));
         assert!(f.iter().any(|(k, v)| k == "temperature_inc" && v == "0.0"));
         assert!(f.iter().any(|(k, v)| k == "language" && v == "pt"));
-        // no language field when None
-        assert!(!inference_fields(None, None).iter().any(|(k, _)| k == "language"));
+        // a pinned language needs no detection reply
+        assert!(f.iter().any(|(k, v)| k == "response_format" && v == "json"));
+        let auto = inference_fields(None, None);
+        assert!(auto.iter().any(|(k, v)| k == "temperature" && v == "0.0"));
+        assert!(auto.iter().any(|(k, v)| k == "temperature_inc" && v == "0.0"));
     }
 
     #[test]
@@ -1127,9 +1150,32 @@ mod tests {
 
     #[test]
     fn parse_inference_json_and_fallback() {
-        assert_eq!(parse_inference_text(r#"{"text":"  olá mundo  "}"#), "olá mundo");
-        assert_eq!(parse_inference_text("plain text body"), "plain text body");
-        assert_eq!(parse_inference_text(r#"{"other":1}"#), "");
+        assert_eq!(parse_inference(r#"{"text":"  olá mundo  "}"#).text, "olá mundo");
+        assert_eq!(parse_inference("plain text body").text, "plain text body");
+        assert_eq!(parse_inference(r#"{"other":1}"#).text, "");
+    }
+
+    // Regression: without the field, whisper-server decodes as English (its `-l`
+    // default), so "Automatic" never detected anything.
+    #[test]
+    fn automatic_asks_the_engine_to_detect_the_language() {
+        let f = inference_fields(None, None);
+        assert!(f.iter().any(|(k, v)| k == "language" && v == "auto"));
+        // Only this reply names the language; the cleanup rules depend on it.
+        assert!(f.iter().any(|(k, v)| k == "response_format" && v == "verbose_json"));
+        assert!(f.iter().any(|(k, v)| k == "no_language_probabilities" && v == "true"));
+    }
+
+    #[test]
+    fn parse_inference_reads_the_detected_language() {
+        let t = parse_inference(
+            r#"{"task":"transcribe","language":"portuguese","duration":0.8,"text":" Bom dia.\n","segments":[]}"#,
+        );
+        assert_eq!(t.text, "Bom dia.");
+        assert_eq!(t.language.as_deref(), Some("portuguese"));
+        // A pinned request gets the short reply, which names no language.
+        assert_eq!(parse_inference(r#"{"text":" Bom dia.\n"}"#).language, None);
+        assert_eq!(parse_inference("plain text body").language, None);
     }
 
     // Regression: whisper-server ends each decode segment with `\n`, and the
@@ -1138,11 +1184,12 @@ mod tests {
     #[test]
     fn parse_inference_deletes_segment_newlines_mid_word() {
         assert_eq!(
-            parse_inference_text(
+            parse_inference(
                 "{\"text\":\" chegarem ao cons\\nenso da melhor opção possível.\\n Acho que aguenta\\n.\\n\"}"
-            ),
+            )
+            .text,
             "chegarem ao consenso da melhor opção possível. Acho que aguenta."
         );
-        assert_eq!(parse_inference_text("{\"text\":\" linha\\r\\numa\\n\"}"), "linhauma");
+        assert_eq!(parse_inference("{\"text\":\" linha\\r\\numa\\n\"}").text, "linhauma");
     }
 }

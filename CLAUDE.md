@@ -53,7 +53,8 @@ app/
       audio.rs         #   cpal mic capture (16 kHz mono PCM)
       vad.rs           #   Silero VAD endpointing
       stt.rs           #   warm whisper (whisper-server sidecar = MVP default; whisper-rs in-process later)
-      cleanup.rs       #   deterministic rule-based cleanup (fillers, spoken punctuation, …)
+      cleanup.rs       #   deterministic rule-based cleanup (fillers, spoken punctuation, …);
+                       #     cleanup/pause.rs: does the comma around a removed filler go too?
       inject.rs        #   Windows text injection (enigo SendInput + arboard clipboard fallback)
       hotkey.rs        #   global push-to-talk (tauri-plugin-global-shortcut)
       power_resume.rs  #   re-claim the PTT hotkey after sleep-resume / session-unlock + idle self-heal (hotkeys.md Rule 15)
