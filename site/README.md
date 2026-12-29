@@ -13,7 +13,7 @@ Standalone (not in the app's package manager workspace):
 pnpm install   # run inside site/
 pnpm dev       # local preview
 pnpm check     # types
-pnpm test      # story clock, layout, physics, words, nothing over a word
+pnpm test      # story clock, layout, physics, words, nothing over a word, room beside captions
 pnpm build     # static output in dist/
 pnpm logo      # redraw public/logo.svg and public/favicon.svg from src/story/logo.ts
 ```

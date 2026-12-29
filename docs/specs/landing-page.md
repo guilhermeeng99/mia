@@ -20,7 +20,7 @@ The material is the outlined pill, born from the microphone capsule that stands 
 | `clean` | The keys are let go. The "um", the "uh" and the second "the" come loose and fall off the screen, "question mark" is squeezed down to "?", the first word gets its capital and the gaps close | Let go. It tidies up. |
 | `type` | The capsule opens into a mail window with an empty box and a blinking cursor, and the pills wait in line under it. One at a time they come up to the cursor, which goes through them letter by letter and leaves plain text. Then the same window becomes a chat and a page of notes around the sentence | It types where your cursor is. |
 | `local` | The words get their pills back, and the page of notes becomes the screen of a laptop with them in it. They fly at its walls, bounce and settle inside | Nothing gets out. |
-| `download` | The pills go back into the capsule and the logo is whole again, beside the downloads | Download MIA. |
+| `download` | The screen shrinks back into the capsule and carries the pills along, never touching one, and the logo is whole again beside the downloads | Download MIA. |
 
 After the story, a normal section shows two screenshots of the real app (the history and the dictionary) and six short facts: keys, languages, speech model, graphics card, internet and price. The three words that fell are found again at the very bottom of the page, lying on the footer.
 
@@ -50,7 +50,8 @@ After the story, a normal section shows two screenshots of the real app (the his
 - Keyboard focus on a link of a scene that is not showing scrolls to that scene.
 - Rotating a phone, zooming or resizing keeps the reader in the same scene, and swaps between the pinned and the still layout when the captions stop or start to fit.
 - The drawing is placed in the space each caption leaves, measured from the page. A late font load measures again.
-- Short, wide windows (a phone on its side) put every caption beside its drawing. If a caption still does not fit, the page uses the still layout.
+- Short, wide windows (a phone on its side, from 640 px wide) put every caption beside its drawing, and each caption there has a width that leaves the drawing almost half of the window. If a caption still does not fit, the page uses the still layout.
+- The stage, the captions and the scroll are measured with the phone's address bar showing (`100svh`). The drawing goes on to the bottom of the screen without it (`100lvh`), and what leaves or comes in does so below that line, so nothing is cut when the bar hides.
 - Windows contrast themes: every shape takes the theme's own background and text colours.
 
 ## Data
@@ -61,5 +62,5 @@ After the story, a normal section shows two screenshots of the real app (the his
 
 ## Verification
 
-- `pnpm check`, `pnpm test` and `pnpm build` in `site/`. The tests cover the story's clock, the layout at seven window sizes, the physics (nothing leaves the laptop, the same position gives the same picture), and that the sentence is the same in the drawing, the page and this spec. [`clear.test.ts`](../../site/tests/clear.test.ts) draws `speak` and `type` every 0.01 screens at those sizes and checks rule 12.
-- By eye, scrolling both ways: 1440x900, 1920x1080, 1024x768, 390x844 and 360x740, then a phone on its side, reduced motion, no JavaScript, a contrast theme, browser text at 200% and a print preview.
+- `pnpm check`, `pnpm test` and `pnpm build` in `site/`. The tests cover the story's clock, the layout at seven window sizes, the physics (nothing leaves the laptop, not even while it shrinks, and the same position gives the same picture), what leaves a phone's screen, and that the sentence is the same in the drawing, the page and this spec. [`beside.test.ts`](../../site/tests/beside.test.ts) reads in the CSS that every caption beside its drawing leaves it room. [`clear.test.ts`](../../site/tests/clear.test.ts) draws `speak` and `type` every 0.01 screens at those sizes and checks rule 12.
+- By eye, scrolling both ways: 1440x900, 1920x1080, 1024x768, 390x844 and 360x740, then a phone on its side (667x375 too), a phone with its address bar hidden, reduced motion, no JavaScript, a contrast theme, browser text at 200% and a print preview.
