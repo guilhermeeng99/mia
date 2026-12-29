@@ -3,6 +3,9 @@
 @import "./story.css";
 @import "./print.css";
 
+/* The old page brings its own CSS: its class names must not add rules to this one. */
+@source not "../public/old";
+
 /* MIA marketing site: "Blush Playground" (Lpalo), shared visual language with the
    app (see ../app/src/styles.css and docs/specs/design-system.md): blush canvas,
    bold charcoal type, charcoal outlines for definition (no shadows, no gradients),

@@ -20,6 +20,10 @@ pnpm logo      # redraw public/logo.svg and public/favicon.svg from src/story/lo
 
 `pnpm test` and `pnpm logo` run TypeScript directly, so they need Node 22.18 or newer.
 
+[`public/old/`](public/old/) is the page as it was before the story (built from `4979827`), kept to look
+back at: <https://guilhermeeng99.github.io/mia/old/>. It is finished output with its own CSS and pictures,
+so nothing here changes it. No link leads to it and search engines are asked to leave it out.
+
 Deploys to **GitHub Pages** automatically via
 [`deploy-site.yml`](../.github/workflows/deploy-site.yml) on every push to `main`. The download
 buttons in [`index.html`](index.html) point at the latest GitHub release, so a new version needs
