@@ -8,8 +8,9 @@ import { widthOf } from "./paper.ts";
 
 export const HEADER = 64;
 
-/** Captions about as big as the real ones, where the page puts them. */
-export function boxFor(width: number, height: number): Box {
+/** Captions about as big as the real ones, where the page puts them. The drawing ends at `floor`: lower
+ * than the stage on a phone that can hide its address bar. */
+export function boxFor(width: number, height: number, floor = height): Box {
   const beside = width >= 700 && width / height > 1.05;
   const text = Math.min(width - 40, 620);
   const top: Rect = { x: (width - text) / 2, y: HEADER + 14, w: text, h: 130 };
@@ -30,6 +31,7 @@ export function boxFor(width: number, height: number): Box {
   return {
     width,
     height,
+    floor,
     free,
     heard: WORDS.map(({ raw }) => widthOf(raw)),
     typed: KEPT.map((i) => widthOf(WORDS[i]?.clean ?? "")),

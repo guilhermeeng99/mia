@@ -50,8 +50,8 @@ export class Stills {
 
   refresh(): void {
     const metrics = measureWords();
-    for (const { id, el, drawing } of this.stills) {
-      drawing.resize(buildGeometry(readBox(el, metrics, true)), metrics);
+    for (const { id, el, svg, drawing } of this.stills) {
+      drawing.resize(buildGeometry(readBox(el, svg, metrics, true)), metrics);
       drawing.render(stillAt(SCENES[id].rest));
     }
   }

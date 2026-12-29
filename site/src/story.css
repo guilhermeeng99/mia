@@ -185,7 +185,13 @@
     position: sticky;
     top: 0;
     height: 100svh;
-    overflow: clip;
+    overflow-x: clip;
+  }
+  /* A phone that hides its address bar shows more than the stage. The drawing goes on to the bottom of
+     that taller screen, so nothing is cut on its way in or out, and it never takes a tap there. */
+  .motion .drawing {
+    height: 100lvh;
+    pointer-events: none;
   }
   .motion [data-scene] {
     position: absolute;

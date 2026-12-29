@@ -57,7 +57,7 @@ export class Film {
   private measure(): void {
     const metrics = measureWords();
     this.height = this.stage.clientHeight;
-    const box = readBox(this.stage, metrics);
+    const box = readBox(this.stage, this.svg, metrics);
     this.drawing.resize(buildGeometry(box), metrics);
     for (const scene of this.scenes) {
       const caption = captionEl(scene.id);
@@ -97,7 +97,7 @@ export class Film {
     const { signal } = this.off;
     const passive = { passive: true, signal };
     const onResize = new ResizeObserver(() => this.refresh());
-    onResize.observe(this.stage);
+    for (const el of [this.stage, this.svg]) onResize.observe(el);
     const onView = new IntersectionObserver(([entry]) => this.seen(entry?.isIntersecting ?? true));
     onView.observe(this.stage);
     this.observers.push(onResize, onView);

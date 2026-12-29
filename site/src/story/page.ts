@@ -66,11 +66,12 @@ function roomFor(id: SceneId, height: number): Rect {
   return freeSpace(sceneEl(id).clientWidth, height, headerHeight(), caption);
 }
 
-export function readBox(el: HTMLElement, metrics: WordMetrics, still = false): Box {
+export function readBox(el: HTMLElement, svg: SVGSVGElement, metrics: WordMetrics, still = false): Box {
   const free = Object.fromEntries(sceneIds.map((id) => [id, roomFor(id, sceneEl(id).clientHeight)]));
   return {
     width: el.clientWidth,
     height: el.clientHeight,
+    floor: svg.getBoundingClientRect().height,
     free: free as Record<SceneId, Rect>,
     heard: metrics.heard,
     typed: metrics.typed,

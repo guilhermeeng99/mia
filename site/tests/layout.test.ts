@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { buildGeometry, type Geometry } from "../src/story/geometry.ts";
+import { buildGeometry, type Geometry, placed } from "../src/story/geometry.ts";
+import { MIC_BOUNDS } from "../src/story/logo.ts";
 import { bodyFrom, hits } from "../src/story/physics.ts";
 import { BEATS } from "../src/story/timeline.ts";
 import type { Pose, Rect } from "../src/story/types.ts";
@@ -97,6 +98,27 @@ test("the three words that drop out fall past the bottom, whole", () => {
 
 /** A shape's box with its outline, as it lies. */
 const poseOf = ({ x, y, w, h, angle, stroke }: Mark): Pose => ({ x, y, w: w + stroke, h: h + stroke, a: angle });
+
+test("what leaves a phone goes below the screen it has without the address bar", () => {
+  for (const [width, height, floor] of [[360, 640, 740], [390, 754, 844], [412, 805, 915]] as const) {
+    const [name, box] = [`${width}x${height}`, boxFor(width, height, floor)];
+    const [g, paint] = [buildGeometry(box), drawn(box)];
+    const below = (top: number, what: string) => assert.ok(top >= floor, `${name}: ${what} stops at ${top.toFixed(1)}`);
+    below(Math.min(g.away.left.y, g.away.right.y), "a key");
+    below(placed(MIC_BOUNDS, g.away.mic).y, "the microphone");
+    DROPPED.forEach((_, i) => {
+      const pose = { ...(g.heard[DROPPED[i] ?? 0] ?? nowhere()) };
+      g.fall.read(i, 1, pose);
+      below(pose.y - reach(pose)[1], "a word");
+    });
+    // The capsule waits there for its turn to be a window, and the laptop's base for the screen.
+    for (const [s, kind] of [[BEATS.window[0], "capsule"], [BEATS.screen[0], "tone-butter"]] as const) {
+      const mark = paint(s).find((other) => other.kind.includes(kind));
+      assert.ok(mark, `${name}: ${kind} is drawn`);
+      below(poseOf(mark).y - poseOf(mark).h / 2, kind);
+    }
+  }
+});
 
 /** Every word of the tumble at one moment. */
 const tumbleAt = (g: Geometry, k: number): Pose[] =>

@@ -177,7 +177,7 @@ export class Desk {
       Object.assign(box, g.deck);
       // It comes up under the screen, which may still be on its way, and never behind it.
       const bottom = between(frame.y + frame.h - g.screen.y - g.screen.h, 0, ramp(s, ...BEATS.screen));
-      box.y += Math.max(bottom, rise * (g.height - g.deck.y + g.deck.h)) + shake.y;
+      box.y += Math.max(bottom, rise * (g.floor - g.deck.y + g.deck.h)) + shake.y;
       box.x += shake.x;
       blendRect(box, placed(BASE, g.finish), ramp(s, ...BEATS.finish));
     }
@@ -203,7 +203,7 @@ export class Desk {
       const rise = ramp(s, BEATS.window[0], BEATS.window[0] + 0.32);
       const start = placed(CAPSULE, g.speak.mic);
       Object.assign(box, start);
-      box.y = between(g.height + stroke, frame.y + frame.h / 2 - start.h / 2, rise);
+      box.y = between(g.floor + stroke, frame.y + frame.h / 2 - start.h / 2, rise);
       box.x = between(start.x, frame.x + frame.w / 2 - start.w / 2, rise);
       blendRect(box, frame, wide);
       blendRect(box, g.screen, screen);

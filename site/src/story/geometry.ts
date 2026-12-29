@@ -11,6 +11,8 @@ import type { Pose, Rect } from "./types.ts";
 export interface Box {
   width: number;
   height: number;
+  /** Bottom edge of the drawing. Lower than `height` on a phone that can hide its address bar. */
+  floor: number;
   free: Record<SceneId, Rect>;
   /** Width at font size 1 of every word as heard, and as typed (in reading order). */
   heard: readonly number[];
@@ -32,7 +34,8 @@ export interface Desk {
 
 export interface Geometry {
   width: number;
-  height: number;
+  /** What leaves the screen goes below this line. */
+  floor: number;
   pen: number;
   hero: Placement;
   finish: Placement;
@@ -181,7 +184,7 @@ function overlap(a: Rect, b: Rect): Rect {
 }
 
 export function buildGeometry(box: Box): Geometry {
-  const { width, height, free } = box;
+  const { width, height, floor, free } = box;
   const pen = Math.min(5.5, Math.max(3, Math.min(width, height) * 0.0058));
   const hold = free.hold.w > free.hold.h * 1.3 ? deskInRow(free.hold, pen * 1.5, 235) : deskStacked(free.hold, pen * 1.4);
   const strip = stripUnder(overlap(free.speak, free.clean));
@@ -190,13 +193,13 @@ export function buildGeometry(box: Box): Geometry {
   const { fonts, ...words } = buildWords(box, strip.words, pen);
   return {
     width,
-    height,
+    floor,
     pen,
     hero: placeIn(free.hero, LOGO_BOUNDS, 2.1),
     finish: placeIn(shrink(free.download, Math.min(width, height) * 0.02), LOGO_BOUNDS, 1.8),
     hold,
     speak,
-    away: lowered(speak, height - speak.mic.y),
+    away: lowered(speak, floor - speak.mic.y),
     fonts: { ...fonts, kept: inside.font },
     ...words,
     apps: buildApps(free.type, box.typed, pen, box.still ?? false),
@@ -207,7 +210,7 @@ export function buildGeometry(box: Box): Geometry {
   };
 }
 
-function buildWords({ width, height, free, heard, typed }: Box, room: Rect, pen: number) {
+function buildWords({ width, height, floor, free, heard, typed }: Box, room: Rect, pen: number) {
   const said = pillRows({ widths: heard, joined: false }, room, Math.min(width * 0.095, Math.max(68, width * 0.047)), pen);
   const tidy = { ...free.clean, h: free.clean.h * 0.86 };
   const clean = pillRows({ widths: typed, joined: true }, tidy, said.font * 1.3, pen);
@@ -219,7 +222,7 @@ function buildWords({ width, height, free, heard, typed }: Box, room: Rect, pen:
     sunk: sink(bars, said),
     heard: loose,
     clean: clean.poses,
-    fall: bakeFall(pick(loose, DROPPED), pick(loose, KEPT), height, height * 2.7).track,
+    fall: bakeFall(pick(loose, DROPPED), pick(loose, KEPT), floor, height * 2.7).track,
   };
 }
 
