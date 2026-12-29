@@ -1,7 +1,7 @@
 # Custom Dictionary (Personal Vocabulary) Feature Spec
 
 > **Status**: Phase 3 — pure mechanism-(a) core implemented & cargo-tested in `dictionary.rs`: `apply_dictionary` (exact / case / whole-word / multi-word / fuzzy / longest-match / idempotent), `match_case`, `osa_distance`+`fuzzy_match`, `build_bias_prompt`, `validate_entry` (Rules 1-13). CRUD commands (`dict_list/add/update/remove`, `dict_settings_get/set`) + atomic `dictionary.json` persistence + managed state + cross-entry duplicate rejection (`duplicate_variant`) + `dictionary.ts` wrapper are implemented (build-verified). The Hub dictionary section (add / remove / enable) is built + build-verified.
-> **Last updated**: 2026-05-30
+> **Last updated**: 2026-12-08
 > **Coverage**: Sections 1-9 drafted (engine contract + business rules are the load-bearing parts)
 > **Environment**: desktop (Windows, native)
 
@@ -219,7 +219,7 @@ Numbered, testable, unambiguous. The mechanism-(a) rules all exercise the pure
     to `bias_max_terms` of the enabled, `biasPrompt=true` entries' `replacement` forms into Whisper's
     initial prompt for the utterance. It **changes recognition probability, not guarantees**;
     whatever the model emits is still passed through mechanism (a). Biasing never alters the text
-    directly and is fully disabled when `bias_enabled=false`.
+    directly and is fully disabled when `bias_enabled=false`. **Whisper models only.** Cohere Transcribe 2 ([ADR-012](architecture.md#adr-012-cohere-transcribe-2-via-a-crispasr-sidecar-second-stt-engine)) ignores an initial prompt, so no bias is built or sent for it; mechanism (a) still runs, and the Dictionary view says so while a Cohere model is active.
 
 14. **Order in the pipeline.** Dictionary rewrite (mechanism a) runs **after** spoken-punctuation
     substitution and filler removal but as part of the same text stage, so it sees normalized

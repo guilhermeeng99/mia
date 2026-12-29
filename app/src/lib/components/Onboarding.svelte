@@ -183,6 +183,7 @@
                 <div class="flex flex-wrap items-center gap-2">
                   <span class="text-body-lg font-bold">{model.label}</span>
                   {#if model.recommended}<Pill tone="accent">{$i18n.generic.recommended}</Pill>{/if}
+                  {#if model.languages}<Pill tone="neutral">{$i18n.models.languagesPill(model.languages.length)}</Pill>{/if}
                 </div>
                 <span class="text-body text-ink-soft">{model.sizeMb} MB</span>
               </div>

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import { activeModel, languageSupported, refreshActiveModel } from "../activeModel";
   import { i18n, perAppLanguageOptions } from "../i18n";
   import type { InjectMode } from "../inject";
   import {
@@ -13,6 +14,7 @@
   import Card from "./ui/Card.svelte";
   import Field from "./ui/Field.svelte";
   import PageHeader from "./ui/PageHeader.svelte";
+  import Pill from "./ui/Pill.svelte";
   import ErrorBanner from "./ui/ErrorBanner.svelte";
   import Toggle from "./ui/Toggle.svelte";
   import Select from "./ui/Select.svelte";
@@ -27,12 +29,21 @@
   let trailingPeriod = $state<"inherit" | "on" | "off">("inherit");
   let error = $state<string | null>(null);
 
+  // With a Cohere model only 14 languages work; the others are shown disabled.
+  const languageOptions = $derived(
+    perAppLanguageOptions($i18n).map((o) => ({
+      ...o,
+      disabled: !languageSupported($activeModel, o.value),
+    })),
+  );
+
   function fail(e: unknown) {
     error = String(e);
   }
 
   onMount(() => {
     getSettings().then((s) => (perApp = s.perApp)).catch(fail);
+    refreshActiveModel().catch(fail);
   });
 
   async function save(next: PerAppSettings) {
@@ -115,6 +126,9 @@
       <li class="flex items-center gap-3 rounded-card border-2 border-charcoal bg-canvas px-4 py-2.5">
         <span class="text-body-lg font-bold">{s.matchExe}</span>
         <span class="truncate text-body text-ink-soft">→ {describe(s)}</span>
+        {#if s.language && !languageSupported($activeModel, s.language)}
+          <Pill tone="danger">{$i18n.perApp.languageUnsupported}</Pill>
+        {/if}
         <Button variant="ghost" size="sm" onclick={() => remove(s.matchExe)}>{$i18n.generic.remove}</Button>
       </li>
     {/each}
@@ -130,7 +144,7 @@
     <div class="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
       <Field class="min-w-[160px] flex-1" label={$i18n.perApp.language}>
         <Select
-          options={perAppLanguageOptions($i18n)}
+          options={languageOptions}
           value={language}
           onchange={(v) => { language = v as typeof language; }}
         />

@@ -7,6 +7,7 @@
     dictUpdate,
     type DictEntry,
   } from "../dictionary";
+  import { activeModel, refreshActiveModel } from "../activeModel";
   import { i18n } from "../i18n";
   import Button from "./ui/Button.svelte";
   import Card from "./ui/Card.svelte";
@@ -32,6 +33,7 @@
 
   onMount(() => {
     reload().catch(fail);
+    refreshActiveModel().catch(fail);
   });
 
   async function add() {
@@ -83,6 +85,10 @@
 <PageHeader title={$i18n.dictionary.title} subtitle={$i18n.dictionary.subtitle} />
 
 <ErrorBanner message={error} />
+
+{#if $activeModel && !$activeModel.supportsBias}
+  <p class="mb-4 text-body text-ink-soft">ⓘ {$i18n.dictionary.biasUnavailable($activeModel.label)}</p>
+{/if}
 
 <Card>
   <ul class="flex flex-col gap-2">

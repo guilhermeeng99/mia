@@ -4,6 +4,7 @@
   import {
     cancelWhisperModelDownload,
     deleteWhisperModel,
+    downloadCohereGpuEngine,
     downloadGpuEngine,
     downloadWhisperModel,
     gpuEngineStatus,
@@ -14,17 +15,32 @@
     type WarmStatus,
     type WhisperModel,
   } from "../../stt";
-  import { i18n } from "../../i18n";
+  import { dictationLanguage, languageSupported, refreshActiveModel } from "../../activeModel";
+  import { dictationLanguageOptions, i18n, isMac } from "../../i18n";
   import { getSettings, updateSettings, type ModelSettings } from "../../settings";
   import ErrorBanner from "../ui/ErrorBanner.svelte";
   import Button from "../ui/Button.svelte";
   import Card from "../ui/Card.svelte";
   import ConfirmDialog from "../ui/ConfirmDialog.svelte";
+  import Field from "../ui/Field.svelte";
+  import ModelDetails from "../ModelDetails.svelte";
   import PageHeader from "../ui/PageHeader.svelte";
   import Pill from "../ui/Pill.svelte";
+  import Select from "../ui/Select.svelte";
+  import {
+    formatScore,
+    formatSizeMb,
+    modelScores,
+    scoreBand,
+    WHISPER_LANGUAGE_COUNT,
+    type ModelScores,
+    type Score,
+    type ScoreBand,
+  } from "../../modelScores";
 
-  // The model + engine view — download Whisper models on demand (the one network
-  // call MIA makes, ADR-007) and the optional NVIDIA CUDA engine. Presentation only.
+  // The model + engine view — download Whisper and Cohere models on demand (the one
+  // network call MIA makes, ADR-007) and the optional GPU engines (CUDA for Whisper,
+  // CrispASR for Cohere). Presentation only.
   let models = $state<WhisperModel[]>([]);
   let modelSettings = $state<ModelSettings | null>(null);
   let activeModel = $state("small");
@@ -36,26 +52,97 @@
   let progress = $state(0);
   let gpuDownloading = $state(false);
   let gpuProgress = $state(0);
+  let cohereGpuDownloading = $state(false);
+  let cohereGpuProgress = $state(0);
   let error = $state<string | null>(null);
   let warmPoll: ReturnType<typeof setTimeout> | null = null;
   let confirmDeleteModel = $state<WhisperModel | null>(null);
 
-  function detailsFor(id: string) {
-    const tones: Record<string, "neutral" | "success" | "accent" | "info"> = {
-      small: "info",
-      medium: "neutral",
-      "large-v3-turbo": "success",
-      "large-v3": "accent",
-    };
-    const details =
-      id === "medium"
-        ? $i18n.models.details.medium
-        : id === "large-v3-turbo"
-          ? $i18n.models.details.turbo
-          : id === "large-v3"
-            ? $i18n.models.details.large
-            : $i18n.models.details.small;
-    return { ...details, tone: tones[id] ?? "info" };
+  // Score colour bands — the same four fills the legend under the list explains.
+  const BAND_FILL: Record<ScoreBand, string> = {
+    high: "bg-spring",
+    good: "bg-seafoam",
+    fair: "bg-lemon",
+    low: "bg-pumpkin",
+  };
+  const BANDS: ScoreBand[] = ["high", "good", "fair", "low"];
+
+  // Lightness 10 = the smallest download offered on this system.
+  const smallestMb = $derived(models.length ? Math.min(...models.map((m) => m.sizeMb)) : 1);
+
+  // Speed is scored for the build the model runs on right now: the GPU build once its
+  // engine is installed (both engines always run on Metal on macOS), otherwise the CPU build.
+  function runsOnGpu(model: WhisperModel): boolean {
+    if (isMac) return true;
+    if (model.engine === "cohere") return gpu?.cohereDownloaded ?? false;
+    return gpu?.downloaded ?? false;
+  }
+
+  function scoreText(score: Score): string {
+    return `${score.measured ? "" : "≈"}${formatScore(score.value, $i18n.dateLocale)}`;
+  }
+
+  function scoreTitle(label: string, score: Score): string {
+    const value = formatScore(score.value, $i18n.dateLocale);
+    return $i18n.models.scores.title(label, value, !score.measured);
+  }
+
+  // "Whisper · 466 MB · 99 idiomas · dicionário ✓" — the facts the scores do not carry.
+  function metaLine(model: WhisperModel): string {
+    const engine = model.engine === "cohere" ? "Cohere" : "Whisper";
+    const languages = $i18n.models.languagesPill(model.languages?.length ?? WHISPER_LANGUAGE_COUNT);
+    const dictionary = model.supportsBias
+      ? $i18n.models.dictionaryBias
+      : $i18n.models.dictionaryAfter;
+    return [engine, formatSizeMb(model.sizeMb, $i18n.dateLocale), languages, dictionary].join(" · ");
+  }
+
+  const activeInfo = $derived(models.find((m) => m.id === activeModel) ?? null);
+  // The pinned dictation language that the selected model cannot transcribe, if any.
+  const blockedLanguage = $derived(
+    activeInfo && !languageSupported(activeInfo, $dictationLanguage)
+      ? (dictationLanguageOptions($i18n).find((o) => o.value === $dictationLanguage)?.label ??
+          $dictationLanguage)
+      : null,
+  );
+  const hasCohereDownloaded = $derived(models.some((m) => m.engine === "cohere" && m.downloaded));
+
+  // The list filter follows the dictation language until the user picks another one here;
+  // it only changes what is shown, never the dictation language itself.
+  let languageFilter = $state("auto");
+  $effect(() => {
+    languageFilter = $dictationLanguage;
+  });
+  const filterOptions = $derived(
+    dictationLanguageOptions($i18n).map((o) =>
+      o.value === "auto" ? { ...o, label: $i18n.models.allLanguages } : o,
+    ),
+  );
+  const filterLabel = $derived(filterOptions.find((o) => o.value === languageFilter)?.label ?? "");
+  // The selected model and a running download stay listed: hiding them would hide the
+  // reason dictation fails, or the cancel button.
+  const visibleModels = $derived(
+    models.filter(
+      (m) =>
+        languageSupported(m, languageFilter) || m.id === activeModel || m.id === downloading,
+    ),
+  );
+  const hiddenCount = $derived(models.length - visibleModels.length);
+  let expandedModel = $state<string | null>(null);
+
+  function toggleDetails(id: string) {
+    expandedModel = expandedModel === id ? null : id;
+  }
+
+  function scoreLines(model: WhisperModel, scores: ModelScores | null): string[] {
+    if (!scores) return [];
+    const labels = $i18n.models.scores;
+    return [
+      scoreTitle(labels.precision, scores.precision),
+      scoreTitle(runsOnGpu(model) ? labels.speedGpu : labels.speedCpu, scores.speed),
+      scoreTitle(labels.lightness, scores.lightness),
+      scoreTitle(labels.overall, scores.overall),
+    ];
   }
 
   function activeModelLabel() {
@@ -103,6 +190,7 @@
         activeModel = s.model.model;
       })
       .catch(fail);
+    refreshActiveModel().catch(fail);
     refreshWarmStatus().catch(fail);
     gpuEngineStatus().then((g) => (gpu = g)).catch(fail);
     return clearWarmPoll;
@@ -116,6 +204,7 @@
       modelSettings = s.model;
       activeModel = s.model.model;
       await refreshWarmStatus();
+      await refreshActiveModel();
     } catch (e) {
       fail(e);
     }
@@ -131,6 +220,7 @@
       await downloadWhisperModel(id, channel);
       await loadModels();
       await refreshWarmStatus();
+      await refreshActiveModel();
     } catch (e) {
       if (!String(e).toLowerCase().includes("cancelled")) fail(e);
     } finally {
@@ -161,6 +251,7 @@
       await deleteWhisperModel(model.id);
       await loadModels();
       await refreshWarmStatus();
+      await refreshActiveModel();
     } catch (e) {
       fail(e);
     } finally {
@@ -186,7 +277,40 @@
       gpuDownloading = false;
     }
   }
+
+  // Download the optional NVIDIA build of the Cohere engine (CrispASR, ~800 MB); once
+  // present, Cohere models warm on the GPU build instead of CPU.
+  async function downloadCohereGpu() {
+    cohereGpuDownloading = true;
+    cohereGpuProgress = 0;
+    error = null;
+    try {
+      const channel = new Channel<DownloadProgress>();
+      channel.onmessage = (p) => (cohereGpuProgress = Math.round(p.percent));
+      await downloadCohereGpuEngine(channel);
+      gpu = await gpuEngineStatus();
+      await refreshWarmStatus();
+    } catch (e) {
+      fail(e);
+    } finally {
+      cohereGpuDownloading = false;
+    }
+  }
 </script>
+
+{#snippet scoreTile(short: string, full: string, score: Score)}
+  <span
+    class="inline-flex h-[46px] w-[72px] flex-col items-center justify-center rounded-card border-2 border-charcoal leading-tight {BAND_FILL[
+      scoreBand(score.value)
+    ]}"
+    role="img"
+    title={scoreTitle(full, score)}
+    aria-label={scoreTitle(full, score)}
+  >
+    <span class="text-[15px] font-extrabold">{scoreText(score)}</span>
+    <span class="text-[11px] font-bold">{short}</span>
+  </span>
+{/snippet}
 
 <PageHeader title={$i18n.models.title} subtitle={$i18n.models.subtitle} />
 
@@ -201,31 +325,75 @@
     <p class="mt-2 text-body text-ink-soft">
       {$i18n.models.activeModel(activeModelLabel())}
     </p>
+    {#if blockedLanguage}
+      <p class="mt-2 text-body text-danger">⚠ {$i18n.models.languageWarning(blockedLanguage)}</p>
+    {/if}
+    <Field label={$i18n.models.filterLabel} class="mt-4 max-w-xs">
+      <Select
+        options={filterOptions}
+        value={languageFilter}
+        onchange={(value) => (languageFilter = value)}
+      />
+    </Field>
+    {#if hiddenCount > 0}
+      <p class="mt-2 text-body text-ink-soft">
+        {$i18n.models.hiddenByFilter(hiddenCount, filterLabel)}
+      </p>
+    {/if}
     <ul class="mt-4 flex flex-col gap-3">
-      {#each models as model (model.id)}
-        {@const details = detailsFor(model.id)}
+      {#each visibleModels as model (model.id)}
+        {@const expanded = expandedModel === model.id}
+        {@const active = activeModel === model.id}
+        {@const scores = modelScores(model, runsOnGpu(model), smallestMb)}
         <li
-          class="group flex items-start gap-3 rounded-card border-2 px-4 py-3
-                 {activeModel === model.id
-                   ? 'border-spring-mid bg-spring-light'
-                   : 'border-charcoal bg-canvas'}"
+          class="group relative grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-4 rounded-card border-2 px-4 py-3
+                 {active ? 'border-spring-mid bg-spring-light' : 'border-charcoal bg-canvas'}"
         >
-          <div class="flex min-w-0 flex-1 flex-col gap-2">
-            <div class="flex flex-wrap items-center gap-2">
-              <span class="text-body-lg font-bold {activeModel === model.id ? 'text-success' : ''}">
-                {activeModel === model.id ? $i18n.models.selectedPrefix : ''}{model.label}
-              </span>
-              <span class="text-body text-ink-soft">{model.sizeMb} MB</span>
-              <Pill tone={details.tone}>{details.fidelity}</Pill>
-              <Pill tone="neutral">{details.latency}</Pill>
-              {#if model.recommended}<Pill tone="accent">{$i18n.models.defaultPill}</Pill>{/if}
-            </div>
-            <p class="text-body text-ink-soft">{details.note}</p>
-          </div>
-          <div class="shrink-0 pt-1">
-            {#if model.downloaded}
-              <div class="flex flex-wrap items-center justify-end gap-2">
-                <div class="opacity-0 transition-opacity group-hover:opacity-100">
+          <div class="flex min-w-0 flex-col gap-1">
+            <!-- The button's ::after covers the whole card, so a click anywhere opens the
+                 details; the card's own actions sit above it (z-10). -->
+            <button
+              type="button"
+              class="flex items-center gap-2 text-left text-body-lg font-bold outline-none
+                     after:absolute after:inset-0 after:cursor-pointer after:rounded-card
+                     focus-visible:after:ring-4 focus-visible:after:ring-pumpkin/45
+                     {active ? 'text-success' : ''}"
+              aria-expanded={expanded}
+              aria-controls={expanded ? `model-details-${model.id}` : undefined}
+              onclick={() => toggleDetails(model.id)}
+            >
+              {active ? $i18n.models.selectedPrefix : ""}{model.label}
+              <svg
+                class="shrink-0 transition-transform {expanded ? 'rotate-180' : ''}"
+                width="14"
+                height="14"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="3"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <polyline points="6 9 12 15 18 9" />
+              </svg>
+            </button>
+            <span class="text-body text-ink-soft">{metaLine(model)}</span>
+            <div class="relative z-10 mt-1 flex w-fit flex-wrap items-center gap-2">
+              {#if model.downloaded}
+                {#if active}
+                  <Pill tone="success">{$i18n.generic.selected}</Pill>
+                {:else}
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    disabled={downloading !== null || deletingModel !== null}
+                    onclick={() => selectModel(model.id)}
+                  >
+                    {$i18n.generic.select}
+                  </Button>
+                {/if}
+                <div class="opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
                   <Button
                     variant="danger"
                     size="sm"
@@ -235,23 +403,7 @@
                     {deletingModel === model.id ? $i18n.generic.deleting : $i18n.generic.delete}
                   </Button>
                 </div>
-                {#if activeModel === model.id}
-                  <Pill tone="success">{$i18n.generic.selected}</Pill>
-                {:else}
-                  <div class="opacity-0 transition-opacity group-hover:opacity-100">
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      disabled={downloading !== null || deletingModel !== null}
-                      onclick={() => selectModel(model.id)}
-                    >
-                      {$i18n.generic.select}
-                    </Button>
-                  </div>
-                {/if}
-              </div>
-            {:else if downloading === model.id}
-              <div class="flex items-center gap-2">
+              {:else if downloading === model.id}
                 <Pill tone="accent">{$i18n.models.downloadingModel(progress)}</Pill>
                 <Button
                   variant="ghost"
@@ -261,9 +413,7 @@
                 >
                   {cancellingDownload === model.id ? $i18n.generic.canceling : $i18n.generic.cancel}
                 </Button>
-              </div>
-            {:else}
-              <div class="opacity-0 transition-opacity group-hover:opacity-100">
+              {:else}
                 <Button
                   variant="secondary"
                   size="sm"
@@ -272,12 +422,63 @@
                 >
                   {$i18n.generic.download}
                 </Button>
-              </div>
-            {/if}
+              {/if}
+            </div>
           </div>
+          {#if scores}
+            <div class="flex gap-2">
+              {@render scoreTile(
+                $i18n.models.scores.precisionShort,
+                $i18n.models.scores.precision,
+                scores.precision,
+              )}
+              {@render scoreTile(
+                $i18n.models.scores.speedShort,
+                runsOnGpu(model) ? $i18n.models.scores.speedGpu : $i18n.models.scores.speedCpu,
+                scores.speed,
+              )}
+              {@render scoreTile(
+                $i18n.models.scores.lightnessShort,
+                $i18n.models.scores.lightness,
+                scores.lightness,
+              )}
+            </div>
+            <span
+              class="flex h-16 w-16 items-center justify-center rounded-full border-2 border-charcoal font-display text-[19px] {BAND_FILL[
+                scoreBand(scores.overall.value)
+              ]}"
+              role="img"
+              title={scoreTitle($i18n.models.scores.overall, scores.overall)}
+              aria-label={scoreTitle($i18n.models.scores.overall, scores.overall)}
+            >
+              {scoreText(scores.overall)}
+            </span>
+          {/if}
+          {#if expanded}
+            <ModelDetails
+              id={`model-details-${model.id}`}
+              {model}
+              highlight={languageFilter}
+              scoreLines={scoreLines(model, scores)}
+            />
+          {/if}
         </li>
       {/each}
     </ul>
+    <div class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-caption text-ink-soft">
+      {#each BANDS as band, i (band)}
+        <span class="inline-flex items-center gap-1.5">
+          <span class="inline-block h-2.5 w-2.5 rounded-[3px] border-[1.5px] border-charcoal {BAND_FILL[band]}"
+          ></span>
+          {$i18n.models.scores.bands[i]}
+        </span>
+      {/each}
+      <span>{$i18n.models.scores.legendOverall}</span>
+      <span>{$i18n.models.scores.legendEstimated}</span>
+    </div>
+    {#if models.some((m) => m.engine === "cohere")}
+      <p class="mt-4 text-body text-ink-soft">{$i18n.models.cohereNote(isMac ? 20 : 10)}</p>
+    {/if}
   </Card>
 
   <Card>
@@ -291,7 +492,7 @@
         <Pill tone={gpu.downloaded ? "success" : "accent"}>
           {gpu.downloaded ? $i18n.overview.gpuReady : $i18n.overview.gpuMissingEngine}
         </Pill>
-      {:else}
+      {:else if !isMac}
         <Pill tone="neutral">{$i18n.overview.cpuOnly}</Pill>
       {/if}
     </div>
@@ -300,9 +501,26 @@
         {#if gpuDownloading}
           <Pill tone="accent">{$i18n.models.downloadingEngine(gpuProgress)}</Pill>
         {:else}
-          <Button variant="secondary" onclick={downloadGpu}>{$i18n.models.downloadGpu}</Button>
+          <Button variant="secondary" disabled={cohereGpuDownloading} onclick={downloadGpu}>{$i18n.models.downloadGpu}</Button>
         {/if}
         <span class="text-body text-ink-soft">{$i18n.models.gpuHint}</span>
+      </div>
+    {/if}
+    {#if gpu?.gpuPresent && hasCohereDownloaded}
+      <div class="mt-4 flex flex-wrap items-center gap-3">
+        <Pill tone={gpu.cohereDownloaded ? "success" : "accent"}>
+          {gpu.cohereDownloaded ? $i18n.models.cohereGpuReady : $i18n.models.cohereGpuMissing}
+        </Pill>
+        {#if !gpu.cohereDownloaded}
+          {#if cohereGpuDownloading}
+            <Pill tone="accent">{$i18n.models.downloadingEngine(cohereGpuProgress)}</Pill>
+          {:else}
+            <Button variant="secondary" disabled={gpuDownloading} onclick={downloadCohereGpu}>
+              {$i18n.models.downloadCohereGpu}
+            </Button>
+          {/if}
+          <span class="text-body text-ink-soft">{$i18n.models.cohereGpuHint}</span>
+        {/if}
       </div>
     {/if}
   </Card>

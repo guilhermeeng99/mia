@@ -1,7 +1,8 @@
-//! Lifetime guard for whisper-server (Windows Job Object; macOS watchdog).
+//! Lifetime guard for the speech engine sidecar — whisper-server or CrispASR
+//! (Windows Job Object; macOS watchdog).
 //!
 //! `Drop` is not run when MIA is terminated forcibly. A kernel Job Object with
-//! `KILL_ON_JOB_CLOSE` makes each attached whisper-server process die when the
+//! `KILL_ON_JOB_CLOSE` makes each attached speech-engine process die when the
 //! last MIA-owned job handle closes, including on crash/taskkill.
 
 #[cfg(windows)]
@@ -70,7 +71,7 @@ mod platform {
         let process = child.as_raw_handle() as HANDLE;
         if unsafe { AssignProcessToJobObject(job.0, process) } == 0 {
             return Err(format!(
-                "failed to attach whisper-server to its lifetime job: {}",
+                "failed to attach the speech engine to its lifetime job: {}",
                 std::io::Error::last_os_error()
             ));
         }
@@ -104,7 +105,7 @@ mod platform {
             .stderr(Stdio::null())
             .status()
             .map(|_| ())
-            .map_err(|e| format!("failed to start the whisper-server watchdog: {e}"))
+            .map_err(|e| format!("failed to start the speech-engine watchdog: {e}"))
     }
 
     #[cfg(test)]

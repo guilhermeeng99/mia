@@ -1,7 +1,7 @@
 # Settings & "The Hub" Feature Spec
 
 > **Status**: Phase 1 — `settings.rs` persistence implemented: the full `Settings` tree (§4) with per-group defaults + `schemaVersion`, the pure `apply_patch` / `validate` / `migrate` / `parse_settings` core (cargo-tested), failure-safe `load_settings` (missing → defaults; corrupt → defaults + sidelined backup), atomic `save_settings`, and the `get/update/reset_settings` commands wired into the handler + a managed `SettingsState` loaded at startup. Typed `settings.ts` wrapper. `update_settings` re-registers the PTT hotkey when it changes (Rule 8, before persisting), invalidates the warm engine on a model change, and syncs launch-at-login. The mic test now streams a **live level meter** (`test_microphone` takes a `Channel<CaptureEvent>`; the Hub + onboarding render a live bar). New group: the `perApp` group (per-app writing styles — see [per-app-context.md](per-app-context.md)). The signed updater is wired (ADR-009).
-> **Last updated**: 2026-06-05
+> **Last updated**: 2026-12-08
 > **Coverage**: Sections 1-9 drafted. Phase 2 (AI tab) and Phase 4 (auto-update, stats) sections are forward-looking.
 > **Environment**: desktop (Windows, native)
 
@@ -182,7 +182,7 @@ async fn install_update(channel: tauri::ipc::Channel<Progress>) -> Result<(), St
 7. **Interface language and dictation language are separate.** `general.uiLanguage` defaults to
    `system`, which follows the user's OS/browser locale when MIA has a matching UI pack; the user
    can pin it from the Hub. The default dictation language remains `auto`; pinning a dictation
-   language only changes the Whisper `language` argument and never changes the UI locale.
+   language only changes the Whisper `language` argument and never changes the UI locale. With a Cohere model active, only `auto` and Cohere's 14 languages work; the others are disabled in the UI and refused by the engine ([speech-to-text.md](speech-to-text.md) Rule 15).
 8. **Hotkey rebind is validated by the engine.** Saving a new PTT chord re-registers it via the
    `tauri-plugin-global-shortcut` plugin inside `update_settings`; a conflict (already-registered combo, or a
    reserved system chord) returns `Err("hotkey already in use: …")` and the old binding stays
@@ -236,7 +236,7 @@ transcription fidelity.
 | `launchAtLogin` | bool | — | `false` | Start MIA (to tray) on Windows login. Writes a Run-key. |
 | `startMinimized` | bool | — | `true` | Shown only while `launchAtLogin` is on ("Start minimized"). A login launch (the Run-key passes `--autostart`) stays in the tray instead of opening the Hub. A manual launch always opens the Hub, and so does any launch before onboarding is completed. The main window is created hidden and revealed at startup unless this applies, so a tray start never flashes the Hub. |
 | `uiLanguage` | enum | `system` \| `pt` \| `en` \| `es` \| `fr` \| `de` \| `it` \| `ja` \| `zh` | `system` | Interface locale only; `system` follows the user's OS/browser locale with English fallback. |
-| `defaultLanguage` | enum | `auto` plus popular Whisper codes (`pt`, `en`, `es`, `fr`, `de`, `it`, `nl`, `pl`, `ru`, `uk`, `tr`, `ar`, `hi`, `id`, `ja`, `ko`, `zh`) | `auto` | Forces Whisper language or auto-detect ([speech-to-text.md](speech-to-text.md)); independent from `uiLanguage`. |
+| `defaultLanguage` | enum | `auto` plus popular Whisper codes (`pt`, `en`, `es`, `fr`, `de`, `it`, `nl`, `pl`, `ru`, `uk`, `tr`, `ar`, `hi`, `id`, `ja`, `ko`, `zh`) | `auto` | Forces Whisper language or auto-detect ([speech-to-text.md](speech-to-text.md)); independent from `uiLanguage`. With a Cohere model active, only `auto` and Cohere's 14 languages work; the others are disabled in the UI and refused by the engine ([speech-to-text.md](speech-to-text.md) Rule 15). |
 | `playSounds` | bool | — | `false` | Optional start/stop chime (off = unobtrusive default, design §9a). |
 | `collectStats` | bool | — | `true` | Enable local usage-stat collection (§6). |
 | `copyToClipboard` | bool | — | `false` | After pasting at the cursor, also leave the dictated text on the clipboard for a later Ctrl+V (`inject::set_clipboard`, applied at the end of the pipeline — overrides the clipboard backend's prior-clipboard restore). |
@@ -273,7 +273,7 @@ transcription fidelity.
 | Option | Type | Range / values | Default | Effect |
 |---|---|---|---|---|
 | `indicator` | enum | `overlay` \| `tray` \| `both` | `both` | Which recording indicator(s) show the live phase during dictation: the floating HUD overlay, a colored badge on the tray icon, or both. Set in the **Ditado** view; read by `dictation.rs::show_phase` ([tray-and-hud.md](tray-and-hud.md)). |
-| `hudPosition` | enum | `caret` \| `bottom-center` \| `bottom-right` | `caret` | Where the floating HUD anchors ([design-system.md](design-system.md#8b-floating-mic-hud-dark-frameless-always-on-top), [tray-and-hud.md](tray-and-hud.md)). |
+| `hudPosition` | enum | `caret` \| `bottom-center` \| `bottom-right` | `caret` | Where the floating HUD anchors ([design-system.md](design-system.md#8b-floating-mic-hud-frameless-always-on-top), [tray-and-hud.md](tray-and-hud.md)). |
 
 ### AI (Phase 2 — inert until [ai-commands.md](ai-commands.md))
 | Option | Type | Range / values | Default | Effect |
@@ -322,7 +322,7 @@ exercised here except via deliberate model/engine swaps.
 
 ## 6. UI States
 
-The Hub is a **Blush Playground window** ([design-system.md](design-system.md#8a-settings--hub-window-light));
+The Hub is a **Blush Playground window** ([design-system.md](design-system.md#8a-settings--hub-window--sidebar-shell-hubsvelte));
 it owns no HUD state (the floating mic HUD is a white Blush pill — white, 2px charcoal outline —
 sharing the one Blush language, see [tray-and-hud.md](tray-and-hud.md)). Its states are
 per-section data states plus a global load/error.

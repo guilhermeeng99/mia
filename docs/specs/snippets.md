@@ -16,7 +16,7 @@ dictionary ([custom-dictionary.md](custom-dictionary.md)), and **before** inject
 operate only on the already-transcribed string. The feature lands in **Phase 3 — Personalization**
 (see [../ROADMAP.md](../ROADMAP.md)) alongside the custom dictionary, and implements **ADR-008**'s
 deterministic-first principle (rule-based text intelligence, no LLM; see
-[architecture.md](architecture.md#adr-008-hybrid-text-intelligence)). Snippets are managed from the
+[architecture.md](architecture.md#adr-008-hybrid-text-intelligence--deterministic-cleanup-phase-1--optional-local-llm-phase-2)). Snippets are managed from the
 Hub ([settings.md](settings.md)).
 
 **Scope decisions** (locked at design time):
