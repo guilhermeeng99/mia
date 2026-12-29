@@ -2,9 +2,11 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { buildGeometry, type Geometry } from "../src/story/geometry.ts";
 import { bodyFrom, hits } from "../src/story/physics.ts";
+import { BEATS } from "../src/story/timeline.ts";
 import type { Pose, Rect } from "../src/story/types.ts";
 import { DROPPED, KEPT } from "../src/story/words.ts";
 import { boxFor, HEADER, SIZES } from "./boxes.ts";
+import { drawn, type Mark } from "./paper.ts";
 
 const layouts = SIZES.map(([w, h]) => ({ name: `${w}x${h}`, box: boxFor(w, h), g: buildGeometry(boxFor(w, h)) }));
 const nowhere = (): Pose => ({ x: 0, y: 0, w: 0, h: 0, a: 0 });
@@ -93,6 +95,9 @@ test("the three words that drop out fall past the bottom, whole", () => {
   }
 });
 
+/** A shape's box with its outline, as it lies. */
+const poseOf = ({ x, y, w, h, angle, stroke }: Mark): Pose => ({ x, y, w: w + stroke, h: h + stroke, a: angle });
+
 /** Every word of the tumble at one moment. */
 const tumbleAt = (g: Geometry, k: number): Pose[] =>
   KEPT.map((_, j) => {
@@ -105,6 +110,22 @@ test("nothing gets out of the laptop", () => {
   for (const { name, g } of layouts) {
     for (let k = 0; k <= 1; k += 1 / 240) {
       for (const pose of tumbleAt(g, k)) assert.ok(inside(pose, g.screen, 0), `${name} at ${k.toFixed(3)}`);
+    }
+  }
+});
+
+test("the words stay off the laptop's edge until they are back in the capsule", () => {
+  for (const [width, height] of [...SIZES, [390, 754], [844, 390], [1366, 625]] as const) {
+    const paint = drawn(boxFor(width, height));
+    for (let s = BEATS.gather[0]; s <= BEATS.finish[1]; s += 0.005) {
+      const marks = paint(s);
+      const edge = marks.find(({ kind }) => kind.includes("capsule"));
+      assert.ok(edge);
+      const [w, h] = [edge.w - edge.stroke, edge.h - edge.stroke];
+      const room = { x: edge.x - w / 2, y: edge.y - h / 2, w, h };
+      for (const pill of marks.filter(({ kind }) => kind.includes("pill"))) {
+        assert.ok(inside(poseOf(pill), room, 0), `${width}x${height} at ${s.toFixed(3)}`);
+      }
     }
   }
 });

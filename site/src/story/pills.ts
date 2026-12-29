@@ -22,6 +22,8 @@ const GAP = SLOT.pad + SLOT.edge / 2;
 const CURSOR = 0.11;
 /** The last word shares an edge with its mark, right between the two. */
 const GLUED = 0.055;
+/** How far a word hops on its way back to the capsule, in heights of the laptop's screen. */
+const HOP = 0.1;
 
 interface Pill {
   /** Place in `WORDS`, and among the kept words or the dropped ones. */
@@ -58,6 +60,9 @@ export class Pills {
   private readonly side = nowhere();
   private readonly slot = nowhere();
   private readonly room: Rect = { x: 0, y: 0, w: 0, h: 0 };
+  /** The laptop's screen, which in the end shrinks into the capsule, and how much of its size is left. */
+  private readonly screen: Rect = { x: 0, y: 0, w: 0, h: 0 };
+  private screenSize = 1;
   private readonly at: Point = { x: 0, y: 0 };
 
   private readonly colours: Record<Fill, Colour>;
@@ -84,8 +89,18 @@ export class Pills {
   }
 
   render(now: Now): void {
+    this.placeScreen(now);
     for (const pill of this.pills) this.draw(pill, now);
     this.drawCaret(now);
+  }
+
+  private placeScreen({ g, m: { s } }: Now): void {
+    const { screen } = this;
+    Object.assign(screen, g.screen);
+    this.screenSize = 1;
+    if (s <= BEATS.finish[0]) return;
+    blendRect(screen, placed(CAPSULE, g.finish), ramp(s, ...BEATS.finish));
+    this.screenSize = Math.min(screen.w / g.screen.w, screen.h / g.screen.h);
   }
 
   private draw(pill: Pill, now: Now): void {
@@ -243,7 +258,7 @@ export class Pills {
     pose.h = lerp(pose.h, ready.h, this.backInside(kept, s));
   }
 
-  /** In its pill again, the word flies around the computer, and in the end into the capsule. */
+  /** In its pill again, the word flies around the computer. */
   private staysInside(kept: number, now: Now): void {
     const { pose } = this;
     const { g, m: { s }, shake } = now;
@@ -255,13 +270,22 @@ export class Pills {
       pose.x += shake.x;
       pose.y += shake.y;
     }
-    const home = placed(CAPSULE, g.finish);
-    const k = this.gathered(kept, s);
-    pose.x = lerp(pose.x, home.x + home.w / 2, k);
-    pose.y = lerp(pose.y, home.y + home.h / 2, k) - Math.sin(Math.PI * k) * home.h * 0.25;
-    pose.w *= 1 - k;
-    pose.h *= 1 - k;
+    if (s > BEATS.gather[0]) this.goHome(kept, g, s);
   }
+
+  /** The screen shrinks into the capsule with the words in it: each one goes to the middle of the
+   * screen, wherever that is by then, so its edge never reaches a word. */
+  private goHome(kept: number, g: Geometry, s: number): void {
+    const { pose, screen } = this;
+    const k = this.gathered(kept, s);
+    pose.x = screen.x + screen.w * lerp((pose.x - g.screen.x) / g.screen.w, 0.5, k);
+    pose.y = screen.y + screen.h * (lerp((pose.y - g.screen.y) / g.screen.h, 0.5, k) - Math.sin(Math.PI * k) * HOP);
+    pose.w *= this.sizeLeft(kept, s);
+    pose.h *= this.sizeLeft(kept, s);
+  }
+
+  /** A word shrinks on its own, and with the screen around it. */
+  private sizeLeft = (kept: number, s: number) => (1 - this.gathered(kept, s)) * this.screenSize;
 
   /** How far a word, in its pill again, has gone up to its place in the screen, line after line. */
   private inside = (kept: number, s: number) => progress(s, ...this.step(BEATS.inside, kept));
@@ -285,7 +309,7 @@ export class Pills {
     const radius = lerp(round, Math.min(round, corner), this.squared(kept, s));
     // Once typed, the pill comes back as ink that soaks through behind the word.
     const inked = kept >= 0 && typedOf(kept, s) >= 1 ? ramp(s, ...this.step(BEATS.wrap, kept)) : 1;
-    const size = kept >= 0 ? (1 - this.gathered(kept, s)) * inked : 1;
+    const size = kept >= 0 ? this.sizeLeft(kept, s) * inked : 1;
     shape.rect({ x: -w / 2, y: -h / 2, w, h }, radius, g.pen * size).put(x, y, a);
     shape.set("fill", inked < 1 ? mixColour(this.colours.butter, colour, inked) : mixColour(lavender, colour, ramp(left, 0.1, 0.8)));
   }
@@ -315,7 +339,7 @@ export class Pills {
     if (flight <= 0) return;
     const along = ramp(flight, 0, 0.74);
     const inPill = this.backInside(kept, s);
-    const size = lerp(window.font, g.fonts.kept, inPill) * (1 - this.gathered(kept, s));
+    const size = lerp(window.font, g.fonts.kept, inPill) * this.sizeLeft(kept, s);
     side.w = lerp(side.w, size / g.fonts.heard, along);
     window.word(kept, this.at);
     if (flight >= 1 && s < BEATS.screen[0]) {

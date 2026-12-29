@@ -22,7 +22,7 @@ export function boxFor(width: number, height: number): Box {
     clean: top,
     type: beside ? side(width * 0.05, 240) : top,
     local: beside ? side(width * 0.59, 220) : low(150),
-    download: beside ? side(width * 0.59, 380) : low(390),
+    download: beside ? side(width * 0.59, 380) : low(width < 500 ? 460 : 390),
   };
   const free = Object.fromEntries(
     Object.entries(captions).map(([id, caption]) => [id, freeSpace(width, height, HEADER, caption)]),

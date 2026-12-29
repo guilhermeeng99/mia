@@ -36,6 +36,8 @@ class Fake {
 /** A word or a shape on the page: a box around `at`, turned by `angle`. */
 export interface Mark extends Point {
   text: string;
+  /** The classes of a shape, nothing for words. */
+  kind: string;
   w: number;
   h: number;
   angle: number;
@@ -73,7 +75,7 @@ function wordsFrom(el: Fake): Mark[] {
   const part = (text: string, from: number): Mark => {
     const middle = (from + (across(text) * size) / 2) * sx;
     const [w, h] = [(across(text) - INK.side * 2) * size * sx, (INK.up + INK.down) * size * sy];
-    return { text, x: x + Math.cos(angle) * middle, y: y + Math.sin(angle) * middle, w, h, angle, r: 0, stroke: 0 };
+    return { text, kind: "", x: x + Math.cos(angle) * middle, y: y + Math.sin(angle) * middle, w, h, angle, r: 0, stroke: 0 };
   };
   return second ? [part(first, start), part(second, start + across(first) * size + gap)] : [part(first, start)];
 }
@@ -84,7 +86,7 @@ function shapeFrom(el: Fake): Mark | undefined {
   if (w < 1 || h < 1 || stroke < 0.5) return undefined;
   const [cx, cy] = [el.number("x") + w / 2, el.number("y") + h / 2];
   const place = { x: x + cx * Math.cos(angle) - cy * Math.sin(angle), y: y + cx * Math.sin(angle) + cy * Math.cos(angle) };
-  return { text: "", ...place, w, h, angle, r: el.number("rx"), stroke };
+  return { text: "", kind: el.attrs.get("class") ?? "", ...place, w, h, angle, r: el.number("rx"), stroke };
 }
 
 function read(el: Fake, out: Mark[]): Mark[] {
