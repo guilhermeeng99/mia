@@ -1,44 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { type Box, buildGeometry, type Geometry } from "../src/story/geometry.ts";
-import { freeSpace } from "../src/story/page.ts";
+import { buildGeometry, type Geometry } from "../src/story/geometry.ts";
 import { bodyFrom, hits } from "../src/story/physics.ts";
-import type { SceneId } from "../src/story/timeline.ts";
 import type { Pose, Rect } from "../src/story/types.ts";
-import { DROPPED, KEPT, WORDS } from "../src/story/words.ts";
+import { DROPPED, KEPT } from "../src/story/words.ts";
+import { boxFor, HEADER, SIZES } from "./boxes.ts";
 
-const HEADER = 64;
-const widthOf = (text: string) => text.length * 0.58;
-
-/** Captions about as big as the real ones, where the page puts them. */
-function boxFor(width: number, height: number): Box {
-  const beside = width >= 700 && width / height > 1.05;
-  const text = Math.min(width - 40, 620);
-  const top: Rect = { x: (width - text) / 2, y: HEADER + 14, w: text, h: 130 };
-  const low = (h: number): Rect => ({ x: (width - text) / 2, y: height - 30 - h, w: text, h });
-  const side = (x: number, h: number): Rect => ({ x, y: (height + HEADER - h) / 2, w: width * 0.36, h });
-  const captions: Record<SceneId, Rect> = {
-    hero: low(230),
-    hold: top,
-    speak: top,
-    clean: top,
-    type: beside ? side(width * 0.05, 240) : top,
-    local: beside ? side(width * 0.59, 220) : low(150),
-    download: beside ? side(width * 0.59, 380) : low(390),
-  };
-  const free = Object.fromEntries(
-    Object.entries(captions).map(([id, caption]) => [id, freeSpace(width, height, HEADER, caption)]),
-  ) as Record<SceneId, Rect>;
-  return {
-    width,
-    height,
-    free,
-    heard: WORDS.map(({ raw }) => widthOf(raw)),
-    typed: KEPT.map((i) => widthOf(WORDS[i]?.clean ?? "")),
-  };
-}
-
-const SIZES = [[360, 740], [390, 844], [820, 1180], [1024, 768], [1440, 900], [1920, 1080], [2560, 1300]] as const;
 const layouts = SIZES.map(([w, h]) => ({ name: `${w}x${h}`, box: boxFor(w, h), g: buildGeometry(boxFor(w, h)) }));
 const nowhere = (): Pose => ({ x: 0, y: 0, w: 0, h: 0, a: 0 });
 
@@ -63,15 +30,51 @@ function inside(pose: Pose, room: Rect, slack: number): boolean {
 test("every word stays on the screen, as heard and as tidied up", () => {
   for (const { name, box, g } of layouts) {
     const screen = { x: 0, y: HEADER, w: box.width, h: box.height - HEADER };
-    for (const pose of [...g.heard, ...g.clean, ...g.bars, ...g.waiting]) assert.ok(inside(pose, screen, 0), name);
+    for (const pose of [...g.heard, ...g.clean, ...g.bars, ...g.sunk]) assert.ok(inside(pose, screen, 0), name);
   }
 });
 
-test("the parts of each window stay inside its frame", () => {
-  for (const { name, g } of layouts) {
-    for (const { title, parts } of g.apps.windows) {
-      for (const part of parts) assert.ok(inside(part, g.apps.frame, 0), `${name} ${title}`);
+/** Whether all of a box is inside another. */
+const within = (box: Rect, room: Rect, slack = 0.5) =>
+  box.x >= room.x - slack &&
+  box.y >= room.y - slack &&
+  box.x + box.w <= room.x + room.w + slack &&
+  box.y + box.h <= room.y + room.h + slack;
+
+test("each window stays in its room, and its parts and its words inside it", () => {
+  for (const { name, box, g } of layouts) {
+    const widths = box.typed;
+    for (const { title, frame, field, parts, font, words } of g.apps.windows) {
+      const where = `${name} ${title}`;
+      assert.ok(within(frame, box.free.type), `${where}: the window`);
+      for (const part of [field, ...parts]) assert.ok(within(part, frame), `${where}: a part`);
+      words.forEach(({ x, y }, j) => {
+        const w = (widths[j] ?? 0) * font;
+        assert.ok(within({ x: x - w / 2, y: y - font / 2, w, h: font }, field, -0.2 * font), `${where}: word ${j}`);
+      });
     }
+  }
+});
+
+test("the sentence is large in every window", () => {
+  for (const { name, box, g } of layouts) {
+    const smallest = Math.min(...g.apps.windows.map(({ font }) => font));
+    assert.ok(smallest >= Math.min(36, box.width * 0.066), `${name}: ${smallest.toFixed(1)}px`);
+  }
+});
+
+test("the words wait under the window, on the screen and in the lines they will be typed in", () => {
+  for (const { name, box, g } of layouts) {
+    const { queue, lift, windows } = g.apps;
+    const [mail] = windows;
+    assert.ok(mail, name);
+    const under = { x: 0, y: mail.frame.y - lift + mail.frame.h, w: box.width, h: box.height };
+    assert.ok(mail.frame.y - lift >= box.free.type.y - 0.5, `${name}: the window is under the caption`);
+    queue.poses.forEach((pose, j) => {
+      assert.ok(inside(pose, under, 0) && pose.y + pose.h / 2 <= box.height, `${name}: word ${j} waits`);
+      const sameLine = Math.abs((mail.words[j]?.y ?? 0) - (mail.words[0]?.y ?? 0)) < 1;
+      assert.equal(Math.abs(pose.y - (queue.poses[0]?.y ?? 0)) < 1, sameLine, `${name}: line of word ${j}`);
+    });
   }
 });
 

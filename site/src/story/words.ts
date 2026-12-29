@@ -1,8 +1,9 @@
 // What is said and what is typed. The pairs are the real output of `clean()` in
-// app/src-tauri/src/cleanup.rs with its default options: run it again before changing a word.
+// app/src-tauri/src/cleanup.rs with the language set to English and its default options: run it
+// again before changing a word.
 
 /** The names of the flat fills in styles.css. */
-export type Fill = "sky" | "lemon" | "spring" | "lavender" | "mint" | "orange" | "white";
+export type Fill = "sky" | "lemon" | "spring" | "lavender" | "mint" | "orange" | "white" | "butter";
 
 interface Word {
   /** As it was heard. */

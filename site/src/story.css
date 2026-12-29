@@ -65,6 +65,17 @@
     align-items: center;
     text-align: center;
   }
+  /* A scene brings its own room for the header, so a link to one must not leave it twice. */
+  .js:not(.motion) [data-scene] {
+    scroll-margin-top: calc(-1 * var(--header));
+  }
+  /* However long its text gets, a still screen keeps room for its drawing under or over it. */
+  .js:not(.motion) .caption {
+    margin-bottom: var(--room, 200px);
+  }
+  .js:not(.motion) :is([data-scene="hero"], [data-scene="local"], [data-scene="download"]) .caption {
+    margin-block: var(--room, 200px) 0;
+  }
   .js .caption {
     position: relative;
   }
@@ -97,6 +108,7 @@
       display: inline;
     }
     .js :is([data-scene="type"], [data-scene="local"], [data-scene="download"]) {
+      --room: 0px;
       justify-content: safe center;
       text-align: left;
     }
@@ -126,6 +138,7 @@
   /* A short window has no room under the words, so every scene goes side by side. */
   @media (width >= 640px) and (min-aspect-ratio: 21/20) and (height < 560px) {
     .js [data-scene] {
+      --room: 0px;
       justify-content: safe center;
       align-items: flex-start;
       padding-block: var(--header) 16px;
@@ -188,7 +201,8 @@
     pointer-events: auto;
   }
 
-  /* The drawing itself. Fills that change are set by the script. */
+  /* The drawing itself. Fills that change are set by the script. Tailwind has its own `fill-` names,
+     which would win over the contrast themes below. */
   .ink {
     stroke: var(--color-charcoal);
     stroke-linejoin: round;
@@ -196,14 +210,23 @@
   .line {
     fill: none;
   }
-  .fill-mint {
+  .tone-mint {
     fill: var(--color-logo-mint);
   }
-  .fill-orange {
+  .tone-orange {
     fill: var(--color-logo-orange);
   }
-  .fill-butter {
+  .tone-butter {
     fill: var(--color-logo-butter);
+  }
+  .tone-lavender {
+    fill: var(--color-logo-lavender);
+  }
+  .tone-sky {
+    fill: var(--color-sky);
+  }
+  .tone-spring {
+    fill: var(--color-spring);
   }
   .stand,
   .stand-line {

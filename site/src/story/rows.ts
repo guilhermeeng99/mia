@@ -46,6 +46,8 @@ export interface PillText {
   widths: readonly number[];
   /** The last word is set against the one before it, sharing an outline. */
   joined: boolean;
+  /** The words of each row, when the rows must be the lines of the sentence. */
+  lines?: readonly number[][];
 }
 
 export const pillWidth = (word: number, font: number) => Math.max(PILL.height, word + PILL.pad * 2) * font;
@@ -61,6 +63,17 @@ function unitsOf({ widths, joined }: PillText, font: number, overlap: number): U
   return units;
 }
 
+/** Height of so many rows of pills, in font sizes. */
+export const rowsHeight = (rows: number) => rows * (PILL.height + PILL.rowGap) - PILL.rowGap;
+
+/** The units of each row. */
+function rowsIn(units: readonly Unit[], { lines }: PillText, room: number, gap: number): Unit[][] {
+  if (lines) return lines.map((line) => units.filter(({ words }) => line.includes(words[0] ?? -1)));
+  return rowsOf(units.map((u) => u.width), room, gap).map((row) => row.flatMap((i) => units[i] ?? []));
+}
+
+const widthOfRow = (row: readonly Unit[], gap: number) => row.reduce((sum, { width }) => sum + width + gap, -gap);
+
 export interface PillRows {
   poses: Pose[];
   font: number;
@@ -71,9 +84,8 @@ export function pillRows(text: PillText, room: Rect, largest: number, pen: numbe
   let font = largest;
   let units = unitsOf(text, font, pen);
   const fits = () => {
-    const rows = rowsOf(units.map((u) => u.width), room.w, font * PILL.gap);
-    const height = (rows.length * (PILL.height + PILL.rowGap) - PILL.rowGap) * font;
-    return units.every((u) => u.width <= room.w) && height <= room.h;
+    const rows = rowsIn(units, text, room.w, font * PILL.gap);
+    return rows.every((row) => widthOfRow(row, font * PILL.gap) <= room.w) && rowsHeight(rows.length) * font <= room.h;
   };
   while (font > 12 && !fits()) {
     font -= 1;
@@ -84,14 +96,13 @@ export function pillRows(text: PillText, room: Rect, largest: number, pen: numbe
 
 function placeUnits(units: Unit[], text: PillText, room: Rect, font: number, pen: number): Pose[] {
   const gap = font * PILL.gap;
-  const rows = rowsOf(units.map((u) => u.width), room.w, gap);
+  const rows = rowsIn(units, text, room.w, gap);
   const step = (PILL.height + PILL.rowGap) * font;
   const top = room.y + (room.h - (rows.length - 1) * step) / 2;
   const poses: Pose[] = [];
   rows.forEach((row, line) => {
-    const width = row.reduce((sum, i) => sum + (units[i]?.width ?? 0) + gap, -gap);
-    let x = room.x + (room.w - width) / 2;
-    for (const word of row.flatMap((i) => units[i]?.words ?? [])) {
+    let x = room.x + (room.w - widthOfRow(row, gap)) / 2;
+    for (const word of row.flatMap(({ words }) => words)) {
       const w = pillWidth(text.widths[word] ?? 0, font);
       const glued = text.joined && word === text.widths.length - 2;
       poses[word] = { x: x + w / 2, y: top + line * step, w, h: PILL.height * font, a: 0 };
@@ -101,38 +112,33 @@ function placeUnits(units: Unit[], text: PillText, room: Rect, font: number, pen
   return poses;
 }
 
-export interface TextRows {
-  /** Centre of each word, on its line's middle. */
-  words: Point[];
-  height: number;
-}
-
 export interface TextStyle {
   font: number;
-  /** Line height and space between words, in font sizes. */
+  /** Line height, space between words, and between the last word and its mark, in font sizes. */
   line: number;
   space: number;
+  mark: number;
 }
 
-/** Sets the sentence as text, left aligned from the top left of `room`. The mark follows its word. */
-export function textRows(widths: readonly number[], room: Rect, { font, line, space }: TextStyle): TextRows {
+/** Air before word `i` of the sentence. The mark, the last of them, stands close to its word. */
+const before = (i: number, total: number, { space, mark }: TextStyle) => (i === total - 1 ? mark : space);
+
+/** Width of one line of the sentence at font size 1. */
+export const lineWidth = (line: readonly number[], widths: readonly number[], style: TextStyle) =>
+  line.reduce((sum, i, at) => sum + (at > 0 ? before(i, widths.length, style) : 0) + (widths[i] ?? 0), 0);
+
+/** Sets the sentence as text from the top left corner `start`. Gives the middle of each word. */
+export function sentence(widths: readonly number[], lines: readonly number[][], start: Point, style: TextStyle): Point[] {
+  const { font, line: height } = style;
   const words: Point[] = [];
-  const mark = widths.length - 1;
-  const spans = widths.slice(0, mark).map((w, i) => (w + (i === mark - 1 ? (widths[mark] ?? 0) : 0)) * font);
-  const rows = rowsOf(spans, room.w, space * font);
-  rows.forEach((row, at) => {
-    let x = room.x;
-    for (const i of row) {
+  lines.forEach((line, row) => {
+    let x = start.x;
+    line.forEach((i, at) => {
+      if (at > 0) x += before(i, widths.length, style) * font;
       const w = (widths[i] ?? 0) * font;
-      words[i] = { x: x + w / 2, y: room.y + (at + 0.5) * line * font };
-      x += w + space * font;
-    }
+      words[i] = { x: x + w / 2, y: start.y + (row + 0.5) * height * font };
+      x += w;
+    });
   });
-  const last = words[mark - 1] ?? { x: room.x, y: room.y };
-  words[mark] = { x: last.x + (((widths[mark - 1] ?? 0) + (widths[mark] ?? 0)) * font) / 2, y: last.y };
-  return { words, height: rows.length * line * font };
+  return words;
 }
-
-/** Width of the whole sentence on one line, at font size 1. */
-export const lineWidth = (widths: readonly number[], space: number) =>
-  widths.reduce((sum, w) => sum + w, 0) + space * (widths.length - 2);

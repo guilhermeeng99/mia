@@ -1,6 +1,6 @@
 // What the story reads from the page: its elements, the space the captions leave, the words' widths.
 import type { Box } from "./geometry.ts";
-import type { WordMetrics } from "./pills.ts";
+import type { WordMetrics } from "./lettering.ts";
 import { SCENES, type SceneId } from "./timeline.ts";
 import type { Rect } from "./types.ts";
 import { FIRST, KEPT, WORDS } from "./words.ts";
@@ -26,6 +26,10 @@ export const sceneIds = Object.keys(SCENES) as SceneId[];
 export const sceneEl = (id: SceneId) => find(`[data-scene="${id}"]`);
 export const captionEl = (id: SceneId) => find(`[data-scene="${id}"] .caption`);
 export const headerHeight = () => find(".site-header").offsetHeight;
+
+/** `#download` and `#top` name scenes that share one pinned screen, so no browser can find them. */
+export const sceneFor = (hash: string): SceneId | undefined =>
+  hash === "#download" ? "download" : hash === "#top" ? "hero" : undefined;
 
 /** Where the end of the story sits, in px from the top, if it has scrolled above `line`. */
 export function readEnd(line: number): number | undefined {
@@ -62,7 +66,7 @@ function roomFor(id: SceneId, height: number): Rect {
   return freeSpace(sceneEl(id).clientWidth, height, headerHeight(), caption);
 }
 
-export function readBox(el: HTMLElement, metrics: WordMetrics): Box {
+export function readBox(el: HTMLElement, metrics: WordMetrics, still = false): Box {
   const free = Object.fromEntries(sceneIds.map((id) => [id, roomFor(id, sceneEl(id).clientHeight)]));
   return {
     width: el.clientWidth,
@@ -70,6 +74,7 @@ export function readBox(el: HTMLElement, metrics: WordMetrics): Box {
     free: free as Record<SceneId, Rect>,
     heard: metrics.heard,
     typed: metrics.typed,
+    still,
   };
 }
 
@@ -95,6 +100,10 @@ export function measureWords(): WordMetrics {
     firstRest: width((WORDS[FIRST]?.raw ?? "").slice(1)),
     heard: WORDS.map(({ raw }) => width(raw)),
     typed: KEPT.map((i) => width(WORDS[i]?.clean ?? "")),
+    letters: KEPT.map((i) => {
+      const word = WORDS[i]?.clean ?? "";
+      return Array.from({ length: word.length + 1 }, (_, n) => width(word.slice(0, n)));
+    }),
   };
 }
 

@@ -2,7 +2,7 @@
 import { type Apps, buildApps } from "./apps.ts";
 import { LOGO_BOUNDS, MIC_BOUNDS, type Placement } from "./logo.ts";
 import { bakeFall, bakeTumble, type Track } from "./physics.ts";
-import { type PillRows, pillRows } from "./rows.ts";
+import { PILL, type PillRows, pillRows } from "./rows.ts";
 import type { SceneId } from "./timeline.ts";
 import { DROPPED, KEPT, WORDS } from "./words.ts";
 import type { Pose, Rect } from "./types.ts";
@@ -15,6 +15,8 @@ export interface Box {
   /** Width at font size 1 of every word as heard, and as typed (in reading order). */
   heard: readonly number[];
   typed: readonly number[];
+  /** Only the resting picture of one scene is drawn, so nothing has to wait under the window. */
+  still?: boolean;
 }
 
 /** The two keys with the microphone between or above them. */
@@ -37,15 +39,15 @@ export interface Geometry {
   hold: Desk;
   speak: Desk;
   away: Desk;
-  /** Font size of the words in their pills: as heard, tidied up, waiting to be typed, and inside the computer. */
-  fonts: { heard: number; clean: number; waiting: number; kept: number };
+  /** Font size of the words in their pills: as heard, tidied up, and inside the computer. */
+  fonts: { heard: number; clean: number; kept: number };
   bars: Pose[];
+  /** The bars of the wave at rest, low, before each opens into its word. */
+  sunk: Pose[];
   heard: Pose[];
   clean: Pose[];
   fall: Track;
   apps: Apps;
-  /** The tidy sentence inside the window, before it is typed. */
-  waiting: Pose[];
   screen: Rect;
   deck: Rect;
   /** The words back in their pills, before they are thrown at the walls. */
@@ -139,6 +141,12 @@ function buildBars(room: Rect): Pose[] {
   }));
 }
 
+/** The wave gone quiet: low bars on the line of the last words, the only one that fills up last. */
+function sink(bars: readonly Pose[], { poses, font }: PillRows): Pose[] {
+  const y = Math.max(...poses.map((pose) => pose.y));
+  return bars.map((bar) => ({ ...bar, y, h: Math.max(bar.w, Math.min(bar.h * 0.32, font * PILL.height * 0.9)) }));
+}
+
 /** People do not talk in straight lines: the words as heard sit a little crooked. */
 function crooked(poses: readonly Pose[], font: number): Pose[] {
   return poses.map((pose, i) => ({
@@ -179,7 +187,6 @@ export function buildGeometry(box: Box): Geometry {
   const strip = stripUnder(overlap(free.speak, free.clean));
   const speak = deskInRow(strip.desk, pen, 120);
   const inside = buildInside(box, pen);
-  const { apps, waiting } = buildTyping(box, pen);
   const { fonts, ...words } = buildWords(box, strip.words, pen);
   return {
     width,
@@ -190,10 +197,9 @@ export function buildGeometry(box: Box): Geometry {
     hold,
     speak,
     away: lowered(speak, height - speak.mic.y),
-    fonts: { ...fonts, waiting: waiting.font, kept: inside.font },
+    fonts: { ...fonts, kept: inside.font },
     ...words,
-    apps,
-    waiting: waiting.poses,
+    apps: buildApps(free.type, box.typed, pen, box.still ?? false),
     screen: inside.screen,
     deck: inside.deck,
     ready: inside.ready,
@@ -201,19 +207,16 @@ export function buildGeometry(box: Box): Geometry {
   };
 }
 
-function buildTyping({ free, typed }: Box, pen: number): { apps: Apps; waiting: PillRows } {
-  const apps = buildApps(free.type, typed);
-  return { apps, waiting: pillRows({ widths: typed, joined: true }, apps.waiting, apps.frame.w * 0.075, pen) };
-}
-
 function buildWords({ width, height, free, heard, typed }: Box, room: Rect, pen: number) {
   const said = pillRows({ widths: heard, joined: false }, room, Math.min(width * 0.095, Math.max(68, width * 0.047)), pen);
   const tidy = { ...free.clean, h: free.clean.h * 0.86 };
   const clean = pillRows({ widths: typed, joined: true }, tidy, said.font * 1.3, pen);
   const loose = crooked(said.poses, said.font);
+  const bars = buildBars(room);
   return {
     fonts: { heard: said.font, clean: clean.font },
-    bars: buildBars(room),
+    bars,
+    sunk: sink(bars, said),
     heard: loose,
     clean: clean.poses,
     fall: bakeFall(pick(loose, DROPPED), pick(loose, KEPT), height, height * 2.7).track,

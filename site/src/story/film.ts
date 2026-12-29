@@ -2,7 +2,7 @@
 // captions. See docs/specs/landing-page.md.
 import { Drawing } from "./drawing.ts";
 import { buildGeometry } from "./geometry.ts";
-import { captionEl, find, measureWords, newCanvas, type Place, readBox, readEnd, restoreEnd, sceneEl, sceneIds } from "./page.ts";
+import { captionEl, find, headerHeight, measureWords, newCanvas, type Place, readBox, readEnd, restoreEnd, sceneEl, sceneFor, sceneIds } from "./page.ts";
 import { captionOpacity, clamp01, FILM_END, SCENES, type SceneId } from "./timeline.ts";
 import type { Rect } from "./types.ts";
 
@@ -10,6 +10,8 @@ const FOLLOW_MS = 120;
 const LIFE_MS = 400;
 const AWAKE_MS = 2200;
 const INTRO_MS = 900;
+/** How far a caption travels as it comes and goes, in px. */
+const DRIFT = 32;
 
 /** Up (-1) when the drawing is under the caption, down (1) when it is above, so they never cross. */
 function sideAway({ offsetTop, offsetHeight }: HTMLElement, drawing: Rect): number {
@@ -22,8 +24,9 @@ export class Film {
   private readonly stage = find("#stage");
   private readonly svg = newCanvas(this.stage);
   private readonly drawing = new Drawing(this.svg);
-  /** `away` is the side a caption comes from and leaves to: 0 when no drawing is above or below it. */
-  private readonly scenes = sceneIds.map((id) => ({ id, el: sceneEl(id), away: 0 }));
+  /** `away` is the side a caption comes from and leaves to: 0 when no drawing is above or below it.
+   * `above` is how far up it may go before the header would cut it. */
+  private readonly scenes = sceneIds.map((id) => ({ id, el: sceneEl(id), away: 0, above: DRIFT }));
   private height = 0;
   private s = 0;
   private time = 0;
@@ -46,7 +49,6 @@ export class Film {
     this.s = this.kept.s;
     if (this.s > 0) this.intro = 1;
     this.listen();
-    this.followHash();
     // Now, not on the first frame: a tab opened in the background gets no frames at all.
     this.render();
     this.wake();
@@ -57,7 +59,11 @@ export class Film {
     this.height = this.stage.clientHeight;
     const box = readBox(this.stage, metrics);
     this.drawing.resize(buildGeometry(box), metrics);
-    for (const scene of this.scenes) scene.away = sideAway(captionEl(scene.id), box.free[scene.id]);
+    for (const scene of this.scenes) {
+      const caption = captionEl(scene.id);
+      scene.away = sideAway(caption, box.free[scene.id]);
+      scene.above = Math.min(DRIFT, Math.max(0, caption.offsetTop - headerHeight() - 4));
+    }
   }
 
   private goal(): number {
@@ -72,7 +78,8 @@ export class Film {
 
   /** Measures again and keeps the reader where they were: a screen of scroll has a new length. */
   refresh(): void {
-    if (this.stage.clientHeight === 0) return;
+    // On paper the stage has another height for a moment, and nobody has moved.
+    if (this.stage.clientHeight === 0 || matchMedia("print").matches) return;
     const { s, end } = this.kept;
     const moved = this.stage.clientHeight !== this.height;
     this.measure();
@@ -91,10 +98,7 @@ export class Film {
     const passive = { passive: true, signal };
     const onResize = new ResizeObserver(() => this.refresh());
     onResize.observe(this.stage);
-    const onView = new IntersectionObserver(([entry]) => {
-      this.visible = entry?.isIntersecting ?? true;
-      this.wake();
-    });
+    const onView = new IntersectionObserver(([entry]) => this.seen(entry?.isIntersecting ?? true));
     onView.observe(this.stage);
     this.observers.push(onResize, onView);
     const onScroll = () => {
@@ -107,7 +111,18 @@ export class Film {
       this.stage.addEventListener("pointermove", (e) => this.stir(e), passive);
     }
     document.addEventListener("click", (e) => this.followLink(e), { signal });
+    window.addEventListener("hashchange", () => this.followHash(), { signal });
     this.stage.addEventListener("focusin", (e) => this.showFocused(e), { signal });
+  }
+
+  /** Out of sight it goes straight to its end, so whoever comes back does not see it race there. */
+  private seen(visible: boolean): void {
+    this.visible = visible;
+    if (!visible) {
+      this.s = this.goal();
+      this.render();
+    }
+    this.wake();
   }
 
   place(): Place {
@@ -128,11 +143,6 @@ export class Film {
     this.wake();
   }
 
-  /** `#download` and `#top` live inside the pinned stage, so their place is a scroll position. */
-  private sceneFor(hash: string): SceneId | undefined {
-    return hash === "#download" ? "download" : hash === "#top" ? "hero" : undefined;
-  }
-
   goTo(id: SceneId, behavior: ScrollBehavior = "instant"): void {
     this.scrollToScreen(SCENES[id].rest, behavior);
     // A jump lands on the finished scene instead of racing through the ones in between.
@@ -148,7 +158,7 @@ export class Film {
     if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     const link = (e.target as Element).closest?.("a[href^='#']");
     const hash = link?.getAttribute("href") ?? "";
-    const id = this.sceneFor(hash);
+    const id = sceneFor(hash);
     if (!id) return;
     e.preventDefault();
     if (location.hash !== hash) history.pushState(null, "", hash);
@@ -157,14 +167,8 @@ export class Film {
   }
 
   private followHash(): void {
-    const jump = () => {
-      const id = this.sceneFor(location.hash);
-      if (id) this.goTo(id, "instant");
-    };
-    window.addEventListener("hashchange", jump, { signal: this.off.signal });
-    const [entry] = performance.getEntriesByType("navigation") as PerformanceNavigationTiming[];
-    // On a reload or a step back the browser already restores the reader's own position.
-    if (entry?.type === "navigate" && location.hash) requestAnimationFrame(jump);
+    const id = sceneFor(location.hash);
+    if (id) this.goTo(id, "instant");
   }
 
   private showFocused(e: FocusEvent): void {
@@ -201,11 +205,11 @@ export class Film {
   private render(): void {
     const { s, time, life, energy, intro } = this;
     this.drawing.render({ s, time, life, energy, intro });
-    for (const { id, el, away } of this.scenes) {
+    for (const { id, el, away, above } of this.scenes) {
       const shown = captionOpacity(id, s);
       const side = away || (s > SCENES[id].window[2] ? -1 : 1);
       el.style.setProperty("--shown", shown.toFixed(3));
-      el.style.setProperty("--shift", `${((1 - shown) * 32 * side).toFixed(1)}px`);
+      el.style.setProperty("--shift", `${((1 - shown) * (side < 0 ? -above : DRIFT)).toFixed(1)}px`);
       el.classList.toggle("is-shown", shown > 0.5);
     }
   }

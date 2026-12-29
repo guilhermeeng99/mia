@@ -19,11 +19,13 @@ import { type Moment, voiceAt } from "./moment.ts";
 import { blendRect, type Colour, mixColour, Shape } from "./shape.ts";
 import { BEATS, clamp01, lerp, ramp, spring } from "./timeline.ts";
 import type { Point, Rect } from "./types.ts";
+import type { WindowNow } from "./window-now.ts";
 
 export interface Paint {
   ink: Colour;
   lavender: Colour;
   white: Colour;
+  butter: Colour;
 }
 
 interface Key {
@@ -33,6 +35,11 @@ interface Key {
   label: Shape;
 }
 
+/** A letter is close enough to a key to carry a name. */
+const LABEL_AT = 0.9;
+/** The boxes of the two letters, in logo units. */
+const BOX = { left: { x: 75.75, y: 177.75, w: 140.5, h: 163.5 }, right: { x: 323.5, y: 177, w: 110.5, h: 164.25 } };
+
 const between = (a: number, b: number, k: number) => lerp(a, b, k);
 
 export class Desk {
@@ -41,7 +48,10 @@ export class Desk {
   private readonly stand: Shape;
   private readonly base: Shape;
   private readonly capsule: Shape;
-  private readonly mic: Placement = { x: 0, y: 0, k: 1 };
+  /** Between the stand and the capsule: a word comes out of there. */
+  readonly behind: SVGElement;
+  /** Where the microphone is now. */
+  readonly mic: Placement = { x: 0, y: 0, k: 1 };
   private readonly box: Rect = { x: 0, y: 0, w: 0, h: 0 };
 
   private readonly paint: Paint;
@@ -49,7 +59,7 @@ export class Desk {
   constructor(parent: SVGElement, paint: Paint, firstKey: string) {
     this.paint = paint;
     this.keys = (["left", "right"] as const).map((name) => {
-      const tone = name === "left" ? "fill-mint" : "fill-orange";
+      const tone = name === "left" ? "tone-mint" : "tone-orange";
       return {
         name,
         skirt: new Shape("path", parent, `ink ${tone}`),
@@ -59,17 +69,18 @@ export class Desk {
     });
     this.standLine = new Shape("path", parent, "stand-line");
     this.stand = new Shape("path", parent, "stand");
-    this.base = new Shape("rect", parent, "ink fill-butter");
+    this.base = new Shape("rect", parent, "ink tone-butter");
+    this.behind = new Shape("g", parent).el;
     this.capsule = new Shape("rect", parent, "ink capsule");
   }
 
-  render(g: Geometry, m: Moment, shake: Point): void {
+  render(g: Geometry, m: Moment, window: WindowNow, shake: Point): void {
     this.placeMic(g, m.s);
     const stroke = this.strokeAt(g, m.s);
     for (const key of this.keys) this.drawKey(key, g, m, stroke);
     this.drawStand(g, m.s, stroke);
-    this.drawBase(g, m.s, stroke, shake);
-    this.drawCapsule(g, m, stroke, shake);
+    this.drawBase(g, m.s, stroke, window.frame, shake);
+    this.drawCapsule(g, m, stroke, window.frame, shake);
   }
 
   /** Where the microphone stands: in the logo, between the keys, tucked away, and in the logo again. */
@@ -100,7 +111,7 @@ export class Desk {
     const key = back ? 1 - ramp(s, ...BEATS.finish) : ramp(s, ...BEATS.keys);
     const visible = s < BEATS.leave[1] || back;
     for (const shape of [skirt, face]) shape.show(visible);
-    label.show(visible && key > 0.7);
+    label.show(visible && key > LABEL_AT);
     if (!visible) return;
     const at: DeskPlace = this.deskAt(g, s);
     const pressed = ramp(s, ...BEATS.press) * (1 - spring(s, ...BEATS.release));
@@ -112,7 +123,9 @@ export class Desk {
     face.set("d", morphPath(letter, home, keyOutline(rect, at.radius, stops, letter), key)).set("stroke-width", stroke);
     const size = Math.min(rect.h * 0.36, rect.w * 0.225);
     label.set("font-size", size).set("dy", size * 0.36);
-    label.put(rect.x + rect.w / 2, rect.y + rect.h / 2, 0, ramp(key, 0.7, 1));
+    // The shape is still on its way from the letter, so its name goes where the shape is.
+    const from = placed(BOX[name], home);
+    label.put(lerp(from.x + from.w / 2, rect.x + rect.w / 2, key), lerp(from.y + from.h / 2, rect.y + rect.h / 2, key), 0, spring(key, LABEL_AT, 1, 1));
   }
 
   private readonly place: DeskPlace = {
@@ -152,7 +165,7 @@ export class Desk {
     }
   }
 
-  private drawBase(g: Geometry, s: number, stroke: number, shake: Point): void {
+  private drawBase(g: Geometry, s: number, stroke: number, frame: Rect, shake: Point): void {
     const { box } = this;
     const visible = s < BEATS.leave[1] || s >= BEATS.screen[0];
     this.base.show(visible);
@@ -160,9 +173,11 @@ export class Desk {
     if (s < BEATS.leave[1]) {
       Object.assign(box, placed(BASE, this.mic));
     } else {
-      const rise = 1 - spring(s, BEATS.screen[0] + 0.1, BEATS.screen[1] + 0.05, 1);
+      const rise = 1 - spring(s, BEATS.screen[0] + 0.1, BEATS.screen[1] + 0.05, 0.25);
       Object.assign(box, g.deck);
-      box.y += rise * (g.height - g.deck.y + g.deck.h) + shake.y;
+      // It comes up under the screen, which may still be on its way, and never behind it.
+      const bottom = between(frame.y + frame.h - g.screen.y - g.screen.h, 0, ramp(s, ...BEATS.screen));
+      box.y += Math.max(bottom, rise * (g.height - g.deck.y + g.deck.h)) + shake.y;
       box.x += shake.x;
       blendRect(box, placed(BASE, g.finish), ramp(s, ...BEATS.finish));
     }
@@ -178,9 +193,9 @@ export class Desk {
     return Math.max(-8, height + drop) * this.mic.k;
   }
 
-  private drawCapsule(g: Geometry, m: Moment, stroke: number, shake: Point): void {
+  private drawCapsule(g: Geometry, m: Moment, stroke: number, frame: Rect, shake: Point): void {
     const { s } = m;
-    const { box, paint } = this;
+    const { box } = this;
     Object.assign(box, placed(CAPSULE, this.mic));
     const [wide, screen, home] = [spring(s, BEATS.window[0] + 0.15, BEATS.window[1], 0.7), ramp(s, ...BEATS.screen), ramp(s, ...BEATS.finish)];
     let [radius, line] = [box.w / 2, stroke];
@@ -188,9 +203,9 @@ export class Desk {
       const rise = ramp(s, BEATS.window[0], BEATS.window[0] + 0.32);
       const start = placed(CAPSULE, g.speak.mic);
       Object.assign(box, start);
-      box.y = between(g.height + stroke, g.apps.frame.y + g.apps.frame.h / 2 - start.h / 2, rise);
-      box.x = between(start.x, g.apps.frame.x + g.apps.frame.w / 2 - start.w / 2, rise);
-      blendRect(box, g.apps.frame, wide);
+      box.y = between(g.height + stroke, frame.y + frame.h / 2 - start.h / 2, rise);
+      box.x = between(start.x, frame.x + frame.w / 2 - start.w / 2, rise);
+      blendRect(box, frame, wide);
       blendRect(box, g.screen, screen);
       box.x += shake.x;
       box.y += shake.y;
@@ -203,7 +218,14 @@ export class Desk {
       box.y -= lift;
       box.h += lift;
     }
+    this.capsule.rect(box, radius, line).set("fill", this.capsuleFill(s, home));
+  }
+
+  private capsuleFill(s: number, home: number): string {
+    const { paint } = this;
     const white = s > BEATS.leave[1] ? clamp01(ramp(s, BEATS.window[0] + 0.3, BEATS.window[1]) - ramp(s, BEATS.finish[0] + 0.2, BEATS.finish[1])) : 0;
-    this.capsule.rect(box, radius, line).set("fill", mixColour(paint.lavender, paint.white, white));
+    // It takes over the yellow page of the note, which turns white on the way to the computer.
+    const page = s >= BEATS.screen[0] && home <= 0 ? 1 - ramp(s, BEATS.screen[0], BEATS.screen[1]) : 0;
+    return page > 0 ? mixColour(paint.white, paint.butter, page) : mixColour(paint.lavender, paint.white, white);
   }
 }

@@ -1,147 +1,221 @@
-// The three windows the sentence is typed in. The emptied pills become their parts.
-import { lineWidth, textRows, type TextRows, type TextStyle } from "./rows.ts";
-import { KEPT } from "./words.ts";
-import type { Pose, Rect } from "./types.ts";
+// The three windows the sentence is typed in, and the place where its words wait for their turn.
+import { lineWidth, type PillRows, pillRows, rowsHeight, rowsOf, sentence, type TextStyle } from "./rows.ts";
+import type { Point, Pose, Rect } from "./types.ts";
 
 export interface AppWindow {
   title: string;
-  /** Where each kept word's pill goes, in reading order, and what is written on it. */
-  parts: Pose[];
+  frame: Rect;
+  /** The box with the cursor. */
+  field: Rect;
+  /** Corner of that box. */
+  corner: number;
+  /** The coloured parts, in the order of `PART`, and what is written on them. */
+  parts: Rect[];
   labels: readonly Label[];
-  text: TextRows;
+  /** Size of the sentence, and the centre of each of its words. */
+  font: number;
+  words: Point[];
 }
 
-interface Label {
-  part: number;
+export interface Label {
   text: string;
   centred?: boolean;
 }
 
 export interface Apps {
-  frame: Rect;
   /** Height of the bar with the title. */
   bar: number;
   radius: number;
-  style: TextStyle;
   windows: AppWindow[];
-  /** Where the pills wait inside the window before their words are typed: under the first lines. */
-  waiting: Rect;
+  /** Under the window, in their pills, the words that are still to be typed. */
+  queue: PillRows;
+  /** How much higher the first window stands while they wait there. */
+  lift: number;
 }
 
-/** The parts by the kept word that plays them: "Can we move the meeting to three ?". */
-const PART = { action: 0, dotA: 1, wide: 2, middle: 3, field: 4, dotB: 5, small: 6, dotC: 7 };
+/** The parts a window is made of. They are the same four in every app and only change place. */
+export const PART = { wide: 0, middle: 1, small: 2, action: 3 };
 
 /** Made-up words that say which app this is. Clearly an example: no names, no real product. */
 const LABELS = {
-  mail: [
-    { part: PART.middle, text: "To: the team" },
-    { part: PART.wide, text: "Subject: this afternoon" },
-    { part: PART.action, text: "Send", centred: true },
-    { part: PART.small, text: "Aa", centred: true },
-  ],
-  chat: [
-    { part: PART.wide, text: "Stuck in traffic, sorry!" },
-    { part: PART.middle, text: "No worries." },
-    { part: PART.small, text: "Be there soon" },
-    { part: PART.action, text: "\u2191", centred: true },
-  ],
-  notes: [
-    { part: PART.wide, text: "Today" },
-    { part: PART.middle, text: "Ideas" },
-    { part: PART.small, text: "Home" },
-    { part: PART.action, text: "Ask the team" },
-  ],
+  mail: [{ text: "Subject: this afternoon" }, { text: "To: the team" }, { text: "Aa", centred: true }, { text: "Send", centred: true }],
+  chat: [{ text: "Stuck in traffic, sorry!" }, { text: "No worries." }, { text: "Be there soon" }, { text: "\u2191", centred: true }],
+  notes: [{ text: "Today" }, { text: "Ideas" }, { text: "Home" }, { text: "+", centred: true }],
 } satisfies Record<string, readonly Label[]>;
 
-const pose = (x: number, y: number, w: number, h: number): Pose => ({ x: x + w / 2, y: y + h / 2, w, h, a: 0 });
+const TEXT: TextStyle = { font: 1, line: 1.52, space: 0.28, mark: 0.03 };
+/** The windows are drawn in units of the sentence's own size, so its words always fill them. */
+const UNIT = {
+  bar: 0.84,
+  radius: 0.42,
+  pad: 0.42,
+  row: 0.72,
+  gap: 0.2,
+  /** Air between the box and the words in it. */
+  inset: { x: 0.56, y: 0.4 },
+  /** The longest line plus the cursor at its end. */
+  cursor: 0.24,
+  /** From the window to the words under it. */
+  queue: 0.5,
+};
 
-const SPACE = 0.28;
+/** The words that wait are a little smaller than the ones that are typed. */
+const QUEUED = 0.82;
 
-export function buildApps(room: Rect, widths: readonly number[]): Apps {
-  const w = Math.min(room.w, 960, room.h * 1.5);
-  const h = Math.min(room.h, w * (w < 480 ? 1.36 : 0.74), 680);
-  const frame = { x: room.x + (room.w - w) / 2, y: room.y + (room.h - h) / 2, w, h };
-  const bar = Math.min(56, Math.max(36, w * 0.085));
-  // One line if the chat box can hold it at a size people can read, two if not.
-  const oneLine = (w * 0.76) / lineWidth(widths, SPACE);
-  const style = { font: oneLine > 20 ? Math.min(36, oneLine) : Math.min(24, Math.max(18, w * 0.062)), line: 1.5, space: SPACE };
-  const inside = { frame, bar, pad: Math.max(14, bar * 0.5), style, widths };
+/** Everything one way of breaking the sentence into lines decides, in font sizes. */
+interface Setting {
+  lines: number[][];
+  /** Width of the longest line, height of the box around the sentence, width of the window. */
+  wide: number;
+  text: number;
+  across: number;
+  /** Height of the mail, and of the mail with the words that wait under it. */
+  mail: number;
+  down: number;
+}
+
+function settingFor(count: number, widths: readonly number[], still: boolean): Setting {
+  const lines = linesOf(widths, count);
+  const wide = Math.max(...lines.map((line) => lineWidth(line, widths, TEXT))) + UNIT.cursor;
+  const across = wide + (UNIT.inset.x + UNIT.pad) * 2;
+  const text = lines.length * TEXT.line + UNIT.inset.y * 2;
+  const mail = UNIT.bar + UNIT.pad * 2 + UNIT.row * 2 + UNIT.gap * 2.4 + text;
+  const queue = rowsHeight(count) * QUEUED + UNIT.queue;
+  return { lines, wide, text, across, mail, down: mail + (still ? 1 : queue + 0.1) };
+}
+
+export function buildApps(room: Rect, widths: readonly number[], pen: number, still: boolean): Apps {
+  const sizeOf = ({ across, down }: Setting) => Math.min(84, room.w / across, room.h / down);
+  // Two lines on a wide screen, three on a narrow one: whichever lets the words be larger.
+  const [two, three] = [settingFor(2, widths, still), settingFor(3, widths, still)];
+  const setting = sizeOf(three) > sizeOf(two) ? three : two;
+  const font = sizeOf(setting);
+  const inside: Inside = { ...setting, room, font, widths, w: Math.min(room.w, setting.across * font * 1.04) };
   const windows = [mail(inside), chat(inside), notes(inside)];
-  const under = (windows[0]?.text.words.at(-1)?.y ?? frame.y) + style.font * 0.9;
-  const waiting = { x: frame.x + w * 0.05, y: under, w: w * 0.9, h: frame.y + h - under - inside.pad };
-  return { frame, bar, radius: Math.min(28, w * 0.05), style, windows, waiting };
+  const { queue, lift } = queueUnder(windows[0]?.frame ?? room, inside, pen);
+  return { bar: UNIT.bar * font, radius: font * UNIT.radius, windows, queue, lift };
 }
 
-interface Inside {
-  frame: Rect;
-  bar: number;
-  pad: number;
-  style: TextStyle;
+/** The sentence in `count` lines about as long as each other. The mark stays with its word. */
+function linesOf(widths: readonly number[], count: number): number[][] {
+  const mark = widths.length - 1;
+  const spans = widths.slice(0, mark).map((w, i) => w + (i === mark - 1 ? (widths[mark] ?? 0) : 0));
+  const whole = spans.reduce((sum, w) => sum + w + TEXT.space, 0);
+  let limit = Math.max(whole / count, ...spans);
+  while (rowsOf(spans, limit, TEXT.space).length > count) limit *= 1.02;
+  const rows = rowsOf(spans, limit, TEXT.space);
+  rows.at(-1)?.push(mark);
+  return rows;
+}
+
+/** The pills under the first window, and how far up it goes so both are in the middle together. They
+ * wait in the lines they will be typed in, so no word has to pass another on its way up. */
+function queueUnder(frame: Rect, { room, widths, font, lines }: Inside, pen: number): { queue: PillRows; lift: number } {
+  const gap = UNIT.queue * font;
+  const space = { x: frame.x, y: 0, w: frame.w, h: Math.max(60, room.h - frame.h - gap) };
+  const queue = pillRows({ widths, joined: true, lines }, space, font * QUEUED, pen);
+  const ends = queue.poses.flatMap(({ y, h }) => [y - h / 2, y + h / 2]);
+  const [top, height] = [Math.min(...ends), Math.max(...ends) - Math.min(...ends)];
+  const lift = Math.min((height + gap) / 2, frame.y - room.y);
+  const under = frame.y - lift + frame.h + gap;
+  return { lift, queue: { ...queue, poses: queue.poses.map((pose) => ({ ...pose, y: pose.y - top + under })) } };
+}
+
+interface Inside extends Setting {
+  room: Rect;
+  font: number;
   widths: readonly number[];
+  /** Width of the window, in px. */
+  w: number;
 }
 
-/** A window from its parts: `field` is the box with the cursor, the rest are flat shapes. */
-function windowFrom(title: string, labels: readonly Label[], { frame, bar, pad, style, widths }: Inside, field: Rect, rest: Record<string, Pose>): AppWindow {
-  const parts: Pose[] = KEPT.map(() => pose(0, 0, 0, 0));
-  const dot = bar * 0.3;
-  [PART.dotA, PART.dotB, PART.dotC].forEach((part, i) => {
-    parts[part] = pose(frame.x + pad + i * dot * 1.55, frame.y + (bar - dot) / 2, dot, dot);
-  });
-  parts[PART.field] = pose(field.x, field.y, field.w, field.h);
-  for (const [name, part] of Object.entries(rest)) parts[PART[name as keyof typeof PART]] = part;
-  const inset = textInset(style);
-  const text = textRows(widths, { ...field, x: field.x + inset.x, y: field.y + inset.y, w: field.w - inset.x * 2 }, style);
-  return { title, parts, labels, text };
+const centred = (room: Rect, w: number, h: number): Rect => ({ x: room.x + (room.w - w) / 2, y: room.y + (room.h - h) / 2, w, h });
+
+/** The sentence at the top left of a box. */
+function textIn(field: Rect, { lines, widths }: Inside, font: number): { font: number; words: Point[] } {
+  const start = { x: field.x + UNIT.inset.x * font, y: field.y + UNIT.inset.y * font };
+  return { font, words: sentence(widths, lines, start, { ...TEXT, font }) };
 }
 
-const textInset = ({ font }: TextStyle) => ({ x: font * 0.8, y: font * 0.45 });
+/** Everything between the title bar and the edges of a window. */
+function contents(frame: Rect, font: number): Rect {
+  const [bar, pad] = [UNIT.bar * font, UNIT.pad * font];
+  return { x: frame.x + pad, y: frame.y + bar + pad, w: frame.w - pad * 2, h: frame.h - bar - pad * 2 };
+}
 
 function mail(inside: Inside): AppWindow {
-  const { frame, bar, pad } = inside;
-  const [x, w, row] = [frame.x + pad, frame.w - pad * 2, bar * 0.66];
-  const top = frame.y + bar + pad;
-  const under = frame.y + frame.h - pad - row;
-  const body = top + (row + pad * 0.6) * 2;
-  return windowFrom("New mail", LABELS.mail, inside, { x, y: body, w, h: under - pad * 0.7 - body }, {
-    middle: pose(x, top, w * 0.46, row),
-    wide: pose(x, top + row + pad * 0.6, w * 0.74, row),
-    action: pose(x + w - row * 3.1, under, row * 3.1, row),
-    small: pose(x, under, row * 1.7, row),
-  });
+  const { room, font } = inside;
+  const text = inside.text * font;
+  const [row, gap] = [UNIT.row * font, UNIT.gap * font];
+  const frame = centred(room, inside.w, inside.mail * font);
+  const { x, y, w } = contents(frame, font);
+  const field = { x, y: y + row * 2 + gap * 2.4, w, h: text };
+  const second = y + row + gap;
+  return {
+    title: "New mail",
+    frame,
+    field,
+    corner: font * 0.36,
+    parts: [
+      { x, y: second, w: w - row * 1.5 - gap, h: row },
+      { x, y, w: w - row * 3 - gap, h: row },
+      { x: x + w - row * 1.5, y: second, w: row * 1.5, h: row },
+      { x: x + w - row * 3, y, w: row * 3, h: row },
+    ],
+    labels: LABELS.mail,
+    ...textIn(field, inside, font),
+  };
 }
 
 function chat(inside: Inside): AppWindow {
-  const { frame, bar, pad, style, widths } = inside;
-  const [x, w] = [frame.x + pad, frame.w - pad * 2];
-  const inset = textInset(style);
-  const send = style.font * 2.4;
-  const fieldW = w - send - pad * 0.6;
-  const probe = textRows(widths, { x: 0, y: 0, w: fieldW - inset.x * 2, h: 0 }, style);
-  const h = probe.height + inset.y * 2;
-  const y = frame.y + frame.h - pad - h;
-  const top = frame.y + bar + pad;
-  const bubble = Math.min(bar * 1.05, (y - top - pad) / 3.7);
-  const at = (i: number) => top + i * bubble * 1.3;
-  return windowFrom("Chat", LABELS.chat, inside, { x, y, w: fieldW, h }, {
-    wide: pose(x, at(0), w * 0.58, bubble),
-    middle: pose(x + w * 0.52, at(1), w * 0.48, bubble),
-    small: pose(x, at(2), w * 0.36, bubble),
-    action: pose(x + w - send, y + (h - send) / 2, send, send),
-  });
+  const { room, font, wide } = inside;
+  const [row, gap] = [UNIT.row * 1.06 * font, UNIT.gap * font];
+  const frame = centred(room, inside.w, Math.min(room.h, font * (UNIT.bar + UNIT.pad * 2) + row * 3 + gap * 4 + inside.text * font));
+  const { x, y, w, h } = contents(frame, font);
+  // The button to send stands beside the box, so the sentence gets a little smaller here.
+  const size = (w - gap) / (wide + UNIT.inset.x * 2 + 1.5);
+  const tall = inside.text * size;
+  const send = size * 1.5;
+  const bubble = Math.min(row, (h - tall - gap * 4) / 3);
+  const at = (i: number) => y + i * (bubble + gap);
+  const field = { x, y: y + h - tall, w: w - send - gap, h: tall };
+  return {
+    title: "Chat",
+    frame,
+    field,
+    corner: size * 0.7,
+    parts: [
+      { x, y: at(0), w: w * 0.62, h: bubble },
+      { x: x + w * 0.56, y: at(1), w: w * 0.44, h: bubble },
+      { x, y: at(2), w: w * 0.42, h: bubble },
+      { x: x + w - send, y: field.y + (tall - send) / 2, w: send, h: send },
+    ],
+    labels: LABELS.chat,
+    ...textIn(field, inside, size),
+  };
 }
 
 function notes(inside: Inside): AppWindow {
-  const { frame, bar, pad } = inside;
-  const side = frame.w * 0.27;
-  const [x, w, row] = [frame.x + pad, frame.w - pad * 2 - side, bar * 0.66];
-  const top = frame.y + bar + pad;
-  const page = x + side;
-  const item = side - pad;
-  const body = top + row + pad * 0.6;
-  return windowFrom("Notes", LABELS.notes, inside, { x: page, y: body, w, h: frame.y + frame.h - pad - body }, {
-    action: pose(page, top, w * 0.52, row),
-    wide: pose(x, top, item, row),
-    middle: pose(x, top + row + pad * 0.5, item, row),
-    small: pose(x, top + (row + pad * 0.5) * 2, item * 0.7, row),
-  });
+  const { room, font } = inside;
+  const [row, gap] = [UNIT.row * font, UNIT.gap * font];
+  const top = UNIT.bar * font + UNIT.pad * font * 2 + row;
+  const frame = centred(room, inside.w, Math.min(room.h, top + (inside.text + 1.1) * font));
+  const { x, y, w } = contents(frame, font);
+  // The page of a note goes from edge to edge, under the tabs.
+  const field = { x: frame.x, y: frame.y + top, w: frame.w, h: frame.h - top };
+  const tab = (w - row - gap * 3) / 3.5;
+  return {
+    title: "Notes",
+    frame,
+    field,
+    corner: font * UNIT.radius,
+    parts: [
+      { x, y, w: tab, h: row },
+      { x: x + tab + gap, y, w: tab, h: row },
+      { x: x + (tab + gap) * 2, y, w: tab, h: row },
+      { x: x + w - row, y, w: row, h: row },
+    ],
+    labels: LABELS.notes,
+    ...textIn({ ...field, x, y: field.y + font * 0.2 }, inside, font),
+  };
 }
