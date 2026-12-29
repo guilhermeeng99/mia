@@ -163,6 +163,8 @@ function. Throughout: **never add words; when uncertain, keep the text.**
        "minha nova linha") guard only the phrases that are also ordinary words, since an English
        sentence can end in "this" or "no". A few fixed pairs are never a sign either: "new line
        items", "colon surgery".
+     - A hesitation in between does not count: "on her, um, period" and "esse é o, hum, ponto" keep
+       the word. Nor does Whisper write `?` after a dictated period: "qual é o seu ponto?" asks.
      - `ponto`, `dois pontos`, `period` and `dash` are ordinary words too often ("the trial period
        ends"). They count only when set off by Whisper's own signs on both sides, right before
        a dictated break, quote or bracket ("period new line"), at the end with no sign after them, or as the whole
@@ -190,7 +192,9 @@ function. Throughout: **never add words; when uncertain, keep the text.**
      What follows must be more than a short answer ("Actually, no." stays). `né` may also end a
      sentence, except as a question: "né?" stays. Two commas prove nothing either around `é` when an
      aside follows it ("é, sem dúvida, o melhor"), or around `like` and `tipo` in a list ("comment,
-     like, and subscribe"). Only remove a filler token when it is delimited as a standalone word; **never** remove it mid-clause where it carries meaning —
+     like, and subscribe"), around `sabe` at the end of a clause with "que" or "quem" ("a Ana, que
+     trabalha lá, sabe"), or around `like` when the first comma is the pause of another filler
+     ("something you, um, like, let me know"). Only remove a filler token when it is delimited as a standalone word; **never** remove it mid-clause where it carries meaning —
      pt-BR `é` as the verb *to be* ("ela é médica") is **kept**; en `like` as a verb/preposition
      ("I like coffee", "it works like this") is **kept**, only the discourse-marker use ("it's,
      like, broken") is dropped; `actually`/`basically` are kept when not sentence-adverbial filler.
@@ -206,7 +210,8 @@ function. Throughout: **never add words; when uncertain, keep the text.**
      `cleanup/pause.rs` drops it only after what does not end a clause: an article, "and", "de",
      "he's", a subject that opens the clause ("eu, hum, não sei"), or a verb or "to" whose next word
      shows that it goes on. It stays when the next words look like a new clause, an aside ("she's,
-     um, to be honest, not ready") or the next item of a list ("do João, hum, da Maria"). These are
+     um, to be honest, not ready") or the next item of a list ("do João, hum, da Maria"), or when the speaker breaks off ("na
+     segunda ou, hum, não, na terça"). These are
      word lists, not grammar, so a comma that could go sometimes stays ("eu fui, hum, na casa dela").
      A comma the user dictated beside a filler is no pause: it stays, except at the end of the text.
      Whisper sometimes writes a comma only after the filler ("não hum, para"). That one goes with it.
@@ -219,8 +224,9 @@ function. Throughout: **never add words; when uncertain, keep the text.**
    the word cannot end a clause ("send the, the report") or has just opened one ("I, I think"), since
    "fala com ele, ele sabe" says it twice on purpose. They do **not** collapse over a comma the user
    dictated, over any other sign (`good. good morning`, `no; no one`), nor in or out of a quote.
-   Digits and number words do not either ("the code is 5, 5, 3", "five five five"; pt-BR "um" does,
-   being an article too), and some hyphens are no stutter (`re-read`, `S-shaped`, `t-test`). Note: deliberate adjacent emphasis
+   Digits and number words do not either ("the code is 5, 5, 3", "five five five"; pt-BR "um" and
+   "uma" do, being articles too), nor does "para para" ("ele nunca para para pensar"), and some
+   hyphens are no stutter (`re-read`, `ex-executive`, `S-shaped`, `t-test`). Note: deliberate adjacent emphasis
    ("very very") also collapses — the conservative tradeoff favours de-stuttering; a future opt-out
    is out of scope.
 4. **Whitespace normalization.** Collapse runs of spaces/tabs to a single space; trim leading and

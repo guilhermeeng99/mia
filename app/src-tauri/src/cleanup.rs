@@ -78,7 +78,7 @@ pub fn clean(text: &str, lang: Lang, opts: &CleanupOptions) -> String {
         s = per_line(&s, |line| remove_fillers(line, lang, opts));
     }
     if opts.collapse_repeats {
-        s = per_line(&s, collapse_repeats);
+        s = per_line(&s, |line| collapse_repeats(line, lang));
     }
     s.retain(|c| c != DICTATED);
     if opts.normalize_numbers {
@@ -316,6 +316,43 @@ impl<'a> Spoken<'a> {
         self.i.checked_sub(back).map_or("", |at| self.tokens[at])
     }
 
+    /// The same, not counting the hesitations between them: in "on her, um, period" the word
+    /// before "period" is "her".
+    fn led_by(&self, back: usize, lang: Lang) -> String {
+        let hesitations: &[&str] = match lang {
+            Lang::PtBr => &["hum", "eh", "ah", "hã", "ahn", "uh"], // "um" is an article
+            _ => &["um", "uh", "er", "erm", "hmm", "eh", "ah"],
+        };
+        const ASIDES: &[&str] =
+            &["like", "you know", "i mean", "tipo", "né", "sabe", "assim", "actually", "basically", "é"];
+        let plain = |at: usize| without_sign(self.tokens[at]).to_lowercase();
+        let mut at = self.i;
+        let mut paused = false; // the comma of the pause is none of the sentence
+        for step in 0..back {
+            loop {
+                let Some(last) = at.checked_sub(1) else {
+                    return String::new();
+                };
+                let word = plain(last);
+                let pair = last.checked_sub(1).map(|first| format!("{} {word}", plain(first)));
+                let aside = self.tokens[last].ends_with(',');
+                at = match pair {
+                    Some(pair) if aside && ASIDES.contains(&pair.as_str()) => last - 1,
+                    _ if hesitations.contains(&word.as_str()) => last,
+                    _ if aside && ASIDES.contains(&word.as_str()) => last,
+                    _ => break,
+                };
+                paused = true;
+            }
+            at -= 1;
+            if step + 1 < back {
+                paused = false;
+            }
+        }
+        let word = self.tokens[at].to_lowercase();
+        if paused { word.trim_end_matches(',').to_string() } else { word }
+    }
+
     /// The sign that Whisper glued to the phrase, or "".
     fn closing(&self) -> &'a str {
         let last = self.tokens[self.end - 1];
@@ -328,7 +365,7 @@ impl<'a> Spoken<'a> {
         if self.is_paired(lang) {
             return self.is_compound();
         }
-        let before = self.before(1).to_lowercase();
+        let before = self.led_by(1, lang);
         // "Um vírgula cinco" is a number: as a noun it would be "uma vírgula".
         if before == "um" && matches!(self.phrase, "vírgula" | "virgula") {
             return false;
@@ -365,12 +402,12 @@ impl<'a> Spoken<'a> {
         } else {
             (self.i.saturating_sub(REACH)..self.i).rev().find_map(other_half)
         };
-        other.is_some_and(|s| !leads_to_noun(&s.before(1).to_lowercase(), lang) && !s.is_described(lang))
+        other.is_some_and(|s| !leads_to_noun(&s.led_by(1, lang), lang) && !s.is_described(lang))
     }
 
     /// "The only real question mark": an article, then nothing but words that describe.
     fn is_described(&self, lang: Lang) -> bool {
-        let word = |back: usize| self.before(back).to_lowercase();
+        let word = |back: usize| self.led_by(back, lang);
         let article = (1..=self.i).find(|&back| !describes_noun(&word(back), lang));
         article.is_some_and(|back| {
             back > 1 && (leads_to_noun(&word(back), lang) || may_lead_to_noun(&word(back), lang))
@@ -398,7 +435,9 @@ impl<'a> Spoken<'a> {
     /// Did the user dictate this sign, or is it part of what they are saying? When unsure,
     /// it is not a sign and the words stay (Rule 1).
     fn is_dictated(&self, lang: Lang) -> bool {
-        if self.is_noun(lang) {
+        // "Qual é o seu ponto?" asks, and a period does not.
+        let asked = matches!(self.punct, Punct::Trailing(".")) && self.closing().contains('?');
+        if asked || self.is_noun(lang) {
             return false;
         }
         let first = self.i == 0;
@@ -665,6 +704,20 @@ fn should_remove(kind: GuardKind, tokens: &[&str], end: usize, kept: &[String]) 
 
 /// Two commas also surround a verb or an item of a list. `rest` is what follows the
 /// phrase: "é, sem dúvida, o melhor", "comment, like, and subscribe", "marca, tipo, ano e cor".
+/// "A Ana, que trabalha lá, sabe, mas" and "something you, um, like, let me know": the comma
+/// before these is the end of a clause or the pause of another filler. In doubt they stay.
+fn is_verb(phrase: &str, kept: &[String], after_filler: bool) -> bool {
+    let Some((last, earlier)) = kept.split_last() else {
+        return false;
+    };
+    let opening = earlier.iter().rposition(|w| w.ends_with(SIGNS)).map_or(0, |at| at + 1);
+    match phrase {
+        "sabe" => ["que", "quem"].contains(&norm_word(&kept[opening]).as_str()),
+        "like" => after_filler && ["i", "you", "we", "they"].contains(&norm_word(last).as_str()),
+        _ => false,
+    }
+}
+
 fn belongs_to_sentence(phrase: &str, rest: &[&str]) -> bool {
     let and = |at: usize| rest.get(at).is_some_and(|w| ["and", "or", "e", "ou"].contains(w));
     let comma_within = |words: usize| rest.iter().take(words).any(|w| w.ends_with(','));
@@ -733,6 +786,7 @@ fn remove_fillers(s: &str, lang: Lang, opts: &CleanupOptions) -> String {
             closed_phrase_at(&tokens, i, &refs)
                 && !is_acronym(tokens[i])
                 && !belongs_to_sentence(&words.join(" "), &tokens[i + words.len()..])
+                && !is_verb(&words.join(" "), &kept, removed.is_some())
                 && should_remove(*kind, &tokens, i + words.len(), &kept)
         });
         if let Some((words, _)) = filler {
@@ -777,13 +831,15 @@ fn remove_fillers(s: &str, lang: Lang, opts: &CleanupOptions) -> String {
 /// `opens` says that the token stands at the start of a sentence. Elsewhere a single capital is
 /// no stutter: "an S-shaped curve".
 fn destutter_token(t: &str, opens: bool) -> String {
-    const PREFIXES: &[&str] = &["re", "no", "non", "co", "pre"]; // "re-read", "no-nonsense"
+    // "Re-read", "no-nonsense", "ex-executive".
+    const PREFIXES: &[&str] = &["re", "no", "non", "co", "pre", "ex", "sub", "anti", "semi", "multi"];
+    const LETTERED: &[&str] = &["test", "tests", "table", "day", "shaped", "clamp", "clamps"]; // a t-test
     if let Some((l, r)) = t.split_once('-') {
         let word = without_sign(r);
         let letter = !opens && l.len() == 1 && l.starts_with(char::is_uppercase);
         if !l.is_empty()
             && !letter
-            && !matches!(word, "test" | "tests") // a t-test
+            && !(l.len() == 1 && LETTERED.contains(&word.to_lowercase().as_str()))
             && l.len() < word.len()
             && !PREFIXES.contains(&l.to_lowercase().as_str())
             && l.chars().all(char::is_alphabetic)
@@ -797,7 +853,7 @@ fn destutter_token(t: &str, opens: bool) -> String {
     t.to_string()
 }
 
-fn collapse_repeats(s: &str) -> String {
+fn collapse_repeats(s: &str, lang: Lang) -> String {
     // "555 555 1234" and "five five one" are numbers, not a stutter.
     const DIGITS: &[&str] = &[
         "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
@@ -806,7 +862,8 @@ fn collapse_repeats(s: &str) -> String {
         "hundred", "thousand", "million", "dois", "duas", "três", "quatro", "cinco", "seis", "meia",
         "sete", "oito", "nove", "dez", "onze", "doze", "treze", "catorze", "quatorze", "quinze",
         "dezesseis", "dezessete", "dezoito", "dezenove", "vinte", "trinta", "quarenta", "cinquenta",
-        "sessenta", "setenta", "oitenta", "noventa", "cem", "cento", "mil",
+        "sessenta", "setenta", "oitenta", "noventa", "cem", "cento", "duzentos", "trezentos", "quatrocentos", "quinhentos", "seiscentos",
+        "setecentos", "oitocentos", "novecentos", "mil",
     ];
     let bare = |t: &str| t.trim_end_matches(|c: char| !(c.is_alphanumeric() || c == '\'')).len();
     let mut out: Vec<String> = Vec::new();
@@ -818,13 +875,16 @@ fn collapse_repeats(s: &str) -> String {
         // "Fala com ele, ele sabe": over a comma only what cannot end a clause, or has only just
         // opened one, was said twice.
         let first = out.len() < 2 || out[out.len() - 2].ends_with(SIGNS);
+        let before = out.len().checked_sub(2).map_or(String::new(), |at| norm_word(&out[at]));
         let repeats = |prev: &String| {
             let letter = !first && prev.starts_with(['A', 'E', 'O']) && bare(prev) == 1; // plan A
-            !word.is_empty() && !number && norm_word(prev) == word
+            // "Ele para para pensar" says two words, "vou para para a praia" one.
+            let stops = word == "para" && lang == Lang::PtBr && !pause::goes_somewhere(&before);
+            !word.is_empty() && !number && !stops && norm_word(prev) == word
                 // Not over a sign, nor into or out of a quote.
                 && match &prev[bare(prev)..] {
                     "" => true,
-                    "," => (first || pause::leads_on(&word)) && !letter,
+                    "," => (first || pause::leads_on(&word, lang)) && !letter,
                     _ => false,
                 }
                 && tok.starts_with(char::is_alphanumeric)
@@ -1310,6 +1370,42 @@ mod tests {
         ]);
     }
 
+    // Regression: behind a hesitation the noun was taken for a sign, and the word was lost.
+    #[test]
+    fn a_hesitation_does_not_turn_a_noun_into_a_sign() {
+        assert_clean(Lang::En, &[
+            ("I missed my, um, period.", "I missed my period."),
+            ("I missed my, you know, um, period.", "I missed my period."),
+            ("He had surgery on his, um, colon.", "He had surgery on his, colon."),
+            ("The car came to a, um, full stop.", "The car came to a full stop."),
+            ("We're launching our, um, new line.", "We're launching our new line."),
+            ("How long is the trial, um, period?", "How long is the trial, period?"),
+            ("It's a, um, big question mark.", "It's a big question mark."),
+            ("There's a, um, question mark over it.", "There's a question mark over it."),
+            ("The report is ready, um, period.", "The report is ready."),
+        ]);
+        assert_clean(Lang::PtBr, &[
+            ("Esse é o, hum, ponto.", "Esse é o ponto."),
+            ("Qual é o, eh, ponto?", "Qual é o ponto?"),
+            ("Entendi o seu, hum, ponto, mas discordo.", "Entendi o seu, ponto, mas discordo."),
+            ("Lançamos a nossa, hum, nova linha.", "Lançamos a nossa, nova linha."),
+            ("Está pronto, hum, ponto.", "Está pronto."),
+        ]);
+    }
+
+    // Regression: a verb behind a hesitation, or at the end of its clause, was taken for a filler.
+    #[test]
+    fn a_verb_that_looks_like_a_filler_stays() {
+        assert_clean(Lang::En, &[
+            ("If you see something you, um, like, let me know.", "If you see something you, like, let me know."),
+            ("It was, um, like, really good.", "It was really good."),
+        ]);
+        assert_clean(Lang::PtBr, &[
+            ("Só a Ana, que trabalha lá, sabe, mas tá de férias.", "Só a Ana, que trabalha lá, sabe, mas tá de férias."),
+            ("É difícil, sabe, mas vale a pena.", "É difícil, mas vale a pena."),
+        ]);
+    }
+
     // Regression: "he's, um, not here" kept a comma that belonged to the "um".
     #[test]
     fn the_commas_of_a_filler_go_with_it() {
@@ -1370,6 +1466,16 @@ mod tests {
             "We need plan A| plan B is too expensive.",
             "From the left| from the right.",
             "It's at my mom's| can you pick it up?",
+            "I can't| ask John.",
+            "It isn't| try again tomorrow.",
+            "And you| how have you been?",
+            "And you| are you coming?",
+            "I| forget it.",
+            "The code is| hold on a second, 4512.",
+            "The printer is| is it broken again?",
+            "We'd love to| send us the address.",
+            "Oh my| look at the time.",
+            "Move it| to Monday I can't.",
         ]);
     }
 
@@ -1393,6 +1499,17 @@ mod tests {
             "Gosto do João| da Maria e do Pedro.",
             "É muito caro| pra mim não compensa.",
             "Eu passo no banco| de lá eu te ligo.",
+            "Pode ser na segunda ou| não, na terça.",
+            "Fica na| espera, é na Rua Augusta.",
+            "A reunião é| amanhã eu te falo.",
+            "Ela é| tenho certeza.",
+            "Ela não falou| que eu me lembre.",
+            "Beleza, falou| que eu tô atrasado.",
+            "Meu pai era| que Deus o tenha, um homem bom.",
+            "Você| é claro.",
+            "Ela| acho que foi ela.",
+            "O preço não mudou| para 2027 vai mudar.",
+            "Ele| ao contrário de mim, gosta de acordar cedo.",
         ]);
         assert_comma_stays(Lang::PtBr, "né", &[
             "É| vamos ver.",
@@ -1430,8 +1547,8 @@ mod tests {
     // ── Rule 3: repeat collapse ─────────────────────────────────────────────
     #[test]
     fn adjacent_duplicates_collapse() {
-        assert_eq!(collapse_repeats("the the cat"), "the cat");
-        assert_eq!(collapse_repeats("eu eu fui"), "eu fui");
+        assert_eq!(collapse_repeats("the the cat", Lang::En), "the cat");
+        assert_eq!(collapse_repeats("eu eu fui", Lang::PtBr), "eu fui");
     }
 
     // Regression: digits, signs and quotes went away with a word that was said twice.
@@ -1446,15 +1563,23 @@ mod tests {
             "She drew an S-shaped curve after a t-test.",
             "The deal is fifty fifty.",
             "I told him, him and no one else.",
+            "Whatever you do, do not open the door.",
+            "If she says no, no problem.",
+            "D-Day was in June.",
+            "He is an ex-executive.",
         ] {
             assert_clean(Lang::En, &[(text, text)]);
         }
-        for text in ["Fala com ele, ele sabe.", "Se der errado o plano A, a gente viaja.", "Quem pode, pode."] {
+        for text in ["Fala com ele, ele sabe.", "Se der errado o plano A, a gente viaja.", "Quem pode, pode.", "Ele nunca para para pensar."] {
             assert_clean(Lang::PtBr, &[(text, text)]);
         }
         assert_clean(Lang::En, &[
             ("He said, \"No, no, no.\"", "He said, \"No.\""),
             ("I'll send the, the report.", "I'll send the report."),
+        ]);
+        assert_clean(Lang::PtBr, &[
+            ("Vou para para a praia.", "Vou para a praia."),
+            ("Uns duzentos, duzentos e cinquenta reais.", "Uns duzentos, duzentos e cinquenta reais."),
             ("We tried it (twice twice) today.", "We tried it (twice) today."),
         ]);
     }
@@ -1471,8 +1596,8 @@ mod tests {
 
     #[test]
     fn broken_word_stutter_collapses() {
-        assert_eq!(collapse_repeats("th-the cat"), "the cat");
-        assert_eq!(collapse_repeats("wh-what is it"), "what is it");
+        assert_eq!(collapse_repeats("th-the cat", Lang::En), "the cat");
+        assert_eq!(collapse_repeats("wh-what is it", Lang::En), "what is it");
     }
 
     #[test]
@@ -1491,8 +1616,8 @@ mod tests {
 
     #[test]
     fn non_adjacent_and_cross_sentence_preserved() {
-        assert_eq!(collapse_repeats("good. good morning"), "good. good morning");
-        assert_eq!(collapse_repeats("very good very good"), "very good very good");
+        assert_eq!(collapse_repeats("good. good morning", Lang::En), "good. good morning");
+        assert_eq!(collapse_repeats("very good very good", Lang::En), "very good very good");
     }
 
     // ── Rule 4: whitespace ──────────────────────────────────────────────────

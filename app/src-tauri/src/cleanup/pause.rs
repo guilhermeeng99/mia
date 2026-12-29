@@ -39,12 +39,36 @@ const PT_DETERMINER: &[&str] = &[
 
 /// Can the word not end a clause? Also what makes "the, the report" a stutter and "I told
 /// him, him and no one else" not.
-pub(super) fn leads_on(word: &str) -> bool {
-    has(EN_DETERMINER, word)
-        || has(PT_ARTICLE, word)
-        || has(&["and", "or", "but", "if"], word)
-        || has(PT_LEADS, word)
+pub(super) fn leads_on(word: &str, lang: Lang) -> bool {
+    match lang {
+        Lang::En => has(EN_DETERMINER, word) || has(EN_JOINS, word),
+        Lang::PtBr => has(PT_ARTICLE, word) || has(PT_LEADS, word),
+        Lang::Other => false,
+    }
 }
+
+/// After these "para" is "to", not "stops".
+pub(super) fn goes_somewhere(word: &str) -> bool {
+    const GOES: &[&str] = &[
+        "vai", "vou", "vamos", "vão", "ir", "indo", "fui", "fomos", "foram", "voltar", "volta",
+        "voltou", "viajar", "mandar", "manda", "mandei", "levar", "leva", "levei", "ligar", "ligou",
+        "mudar", "mudou", "olha", "olhar",
+    ];
+    has(GOES, word)
+}
+
+const EN_JOINS: &[&str] = &["and", "or", "but", "if"];
+/// Said with a comma of its own, each of these breaks into the sentence: "na segunda ou, hum,
+/// não, na terça", "fica na, hum, espera, é na Rua Augusta".
+const BREAKS_IN: &[&str] = &[
+    "no", "yes", "sorry", "wait", "okay", "ok", "hold", "hang", "não", "sim", "desculpa", "espera",
+    "pera", "peraí", "calma",
+];
+/// The subject or the "no" of a new clause.
+const NEW_CLAUSE: &[&str] = &[
+    "i", "you", "he", "she", "we", "they", "it", "eu", "você", "ele", "ela", "gente", "nós", "não",
+    "já", "te", "é", "está", "vai", "tem", "dá",
+];
 
 const SAYS: &[&str] = &[
     "acho", "acha", "achei", "disse", "falou", "falei", "espero", "parece", "sabe", "sabia", "sei",
@@ -71,7 +95,8 @@ impl<'a> Pause<'a> {
     pub(super) fn runs_on(&self, lang: Lang) -> bool {
         // "Plan A, um, plan B": a letter, not the article.
         let letter = self.clause.len() > 1 && has(&["A", "E", "O"], self.last);
-        if letter || self.starts_over() || self.leads_to_aside() {
+        let breaks_in = has(BREAKS_IN, &self.next(0)) && self.rest.iter().take(2).any(|t| t.ends_with(','));
+        if letter || breaks_in || self.starts_over() || self.leads_to_aside() {
             return false;
         }
         match lang {
@@ -88,6 +113,19 @@ impl<'a> Pause<'a> {
 
     fn next(&self, ahead: usize) -> String {
         self.rest.get(ahead).map(|t| plain(t)).unwrap_or_default()
+    }
+
+    /// How many words follow, up to the next sign?
+    fn ahead(&self) -> usize {
+        self.rest.iter().position(|t| t.ends_with(SIGNS)).map_or(self.rest.len(), |at| at + 1)
+    }
+
+    /// "Amanhã eu te falo" after "a reunião é, hum," is a new clause, "amanhã às 3" is not.
+    fn starts_clause_later(&self) -> bool {
+        (1..self.ahead().min(6)).any(|at| {
+            let word = self.next(at);
+            has(NEW_CLAUSE, word.split('\'').next().unwrap_or_default()) || word.ends_with("n't")
+        })
     }
 
     fn mentions(&self, list: &[&str]) -> bool {
@@ -107,6 +145,7 @@ impl<'a> Pause<'a> {
             "after", "before", "without", "under", "how", "what", "what's", "believe", "however",
             "according", "since", "though", "whatever", "despite", "para", "pra", "de", "do", "da",
             "em", "no", "na", "como", "se", "por", "segundo", "conforme", "sem", "com", "apesar",
+            "ao", "assim", "graças", "além", "durante", "igual", "diferente", "tirando",
             "até", "depois", "antes", "quando", "pelo", "pela", "entre",
         ];
         const GOES_ON: &[&str] = &[
@@ -136,16 +175,17 @@ impl<'a> Pause<'a> {
         const MOVES: &[&str] = &["move", "moved", "push", "pushed", "change", "changed", "reschedule"];
 
         let (last, next, len) = (self.word(1), self.next(0), self.clause.len());
-        if has(&["and", "or", "but", "if"], last) {
+        if has(EN_JOINS, last) {
             return true;
         }
         let asks = has(PRONOUN, last)
             && ((len == 2 && has(ASKS, self.word(2)))
+                && (self.first || has(&ASKS[..4], self.word(2))) // "he's out, is he, um, ..."
                 || (len == 3 && has(&ASKS[..8], self.word(2)) && has(WONDERS, self.word(3))));
         if asks && next == "please" {
             return true;
         }
-        if self.starts_clause_en() {
+        if self.starts_clause_en() || (!asks && self.asks_en()) {
             return false;
         }
         let contraction = last.split_once('\'').is_some_and(|(subject, verb)| {
@@ -153,14 +193,17 @@ impl<'a> Pause<'a> {
         });
         let subject = has(PRONOUN, last)
             && (len == 1 || (len == 2 && has(&["and", "but", "if", "when", "because"], self.word(2))));
-        has(EN_DETERMINER, last)
+        (has(EN_DETERMINER, last) && self.word(2) != "oh")
             || contraction
             || ((subject || asks) && !self.stands_apart_en())
-            || (last == "of" && has(AMOUNT, self.word(2)))
+            || (last == "of" && has(AMOUNT, self.word(2)) && len > 2)
             || self.leads_to_verb_en()
             || self.is_said_of_en()
             // "Move the meeting, um, to 3 o'clock"
-            || (next == "to" && self.mentions(MOVES) && is_time(&self.next(1)))
+            || (next == "to"
+                && self.mentions(MOVES)
+                && is_time(&self.next(1))
+                && !self.starts_clause_later())
     }
 
     /// "I have to, um, go" and "I don't, um, know", not "I don't have to, um, John will" or "if
@@ -172,14 +215,23 @@ impl<'a> Pause<'a> {
             "finish", "change", "move", "write", "read", "meet", "think", "leave", "give", "add",
             "remember", "want", "need", "understand", "believe",
         ];
-        let last = self.word(1);
-        let denies = last.ends_with("n't") && self.clause.len() == 2;
+        // An instruction hardly ever starts with one of these: "I can't, um, ask Ana".
+        const THINKS: &[&str] = &[
+            "know", "think", "want", "need", "have", "see", "remember", "understand", "believe",
+        ];
+        const DENIES: &[&str] = &[
+            "don't", "doesn't", "didn't", "can't", "couldn't", "won't", "wouldn't", "shouldn't",
+        ];
+        let (last, next) = (self.word(1), self.next(0));
+        let denies = has(DENIES, last) && self.clause.len() == 2 && has(THINKS, &next);
         let free = |w: &String| {
             !w.ends_with("n't") && !has(&["not", "never", "if", "when", "what", "as", "where", "how"], w)
         };
         // "I need you to, um, send me", but "I'd love to, um, send me the date".
-        let order = self.next(1) == "me" && !has(&["you", "him", "her", "them"], self.word(2));
-        has(VERBS, &self.next(0)) && !order && (denies || (last == "to" && self.clause.iter().all(free)))
+        let we = self.word(self.clause.len()).starts_with("we");
+        let order = (self.next(1) == "me" || (we && self.next(1) == "us"))
+            && !has(&["you", "him", "her", "them"], self.word(2));
+        denies || (last == "to" && has(VERBS, &next) && !order && self.clause.iter().all(free))
     }
 
     /// "The report is, um, late". After "it is" the sentence may be over ("I think it is").
@@ -195,6 +247,7 @@ impl<'a> Pause<'a> {
         has(&["is", "are", "was", "were"], self.word(1)) && (noun || pronoun)
             && !self.stands_apart_en()
             && !self.next(0).ends_with("n't") // "it is, um, isn't it?"
+            && self.next(0) != self.word(1) // "the door is, um, is it open?"
     }
 
     /// Does what follows name something new? "I, um, the others and Ana", "is she, um, at work?"
@@ -210,13 +263,36 @@ impl<'a> Pause<'a> {
             || self.rest[0].starts_with(char::is_uppercase)
     }
 
+    /// Does what follows ask something, or break off? "And you, um, how was it?", "it's, um,
+    /// hold on a second".
+    fn asks_en(&self) -> bool {
+        const VERB: &[&str] = &[
+            "is", "are", "was", "were", "can", "will", "would", "should", "could", "do", "does", "did",
+            "have", "has",
+        ];
+        const SUBJECT: &[&str] = &["i", "you", "he", "she", "it", "we", "they"];
+        const WONDERS: &[&str] = &["what", "how", "where", "when", "why", "who", "which"];
+        const BREAKS_OFF: &[(&str, &str)] = &[
+            ("forget", "it"), ("hold", "on"), ("hang", "on"), ("give", "me"), ("excuse", "me"),
+            ("look", "at"), ("never", "mind"),
+        ];
+        let (next, second) = (self.next(0), self.next(1));
+        let question = self.rest[self.ahead() - 1].ends_with('?');
+        // "I, um, did it" goes on, "I, um, did it work?" does not.
+        let inverted = has(VERB, &next)
+            && has(SUBJECT, &second)
+            && (question || (has(&VERB[..9], &next) && !has(&["it", "you"], &second)));
+        let wonders = has(WONDERS, &next) && (has(VERB, &second) || has(VERB, &self.next(2))) && question;
+        inverted || wonders || BREAKS_OFF.contains(&(next.as_str(), second.as_str()))
+    }
+
     /// Does what follows start a sentence of its own? "It's, um, we should go".
     fn starts_clause_en(&self) -> bool {
         const SUBJECT: &[&str] =
             &["i", "you", "he", "she", "we", "they", "it", "that", "this", "there", "let"];
         const OPENING: &[&str] = &[
             "and", "but", "because", "maybe", "please", "thanks", "thank", "sorry", "don't", "then",
-            "can", "could", "no", "yes", "never", "wait",
+            "can", "could", "no", "yes", "never", "wait", "nothing", "everything", "something", "people",
         ];
         const VERB: &[&str] = &["is", "are", "was", "were", "has", "have", "can", "will", "said", "told"];
         let subject = |ahead: usize| {
@@ -240,6 +316,9 @@ impl<'a> Pause<'a> {
             "passa", "passou", "adiar", "adiou", "remarcar", "remarcou", "adiantar",
         ];
         let (last, next, len) = (self.word(1), self.next(0), self.clause.len());
+        if next == "que" && self.next(1) == "deus" {
+            return false; // "era, hum, que Deus o tenha, um homem bom"
+        }
         if has(&["e", "ou", "mas", "se"], last) || (last == "que" && self.que_goes_on()) {
             return true;
         }
@@ -258,7 +337,9 @@ impl<'a> Pause<'a> {
         }
         let new_thing = has(PT_DETERMINER, &next) || is_number(&next) || self.names();
         // "Um, hum, café." ends there, "falta uma, hum, procura no armário" does not.
-        let one_word = has(&["um", "uma"], last) && self.rest[0].ends_with(SENTENCE_END);
+        let one_word = has(&["um", "uma"], last)
+            && self.rest[0].ends_with('.')
+            && !has(&["procura", "pega", "corre", "mãe", "pai", "amor", "valeu"], &next);
         // "A minha, hum, irmã", but "esse é o meu, hum, cadê o seu".
         let owned = has(&["meu", "minha", "meus", "minhas", "seu", "sua", "nosso", "nossa"], last)
             && len == 2
@@ -266,9 +347,13 @@ impl<'a> Pause<'a> {
         let hour = if has(&["as", "às"], &self.next(1)) { 2 } else { 1 };
         (!new_thing && (one_word || owned || self.is_subject_pt() || (next != "que" && self.is_said_of_pt())))
             || (self.names() && self.mentions(&["nome"]) && self.is_said_of_pt())
-            || (last == "para" && self.is_preposition())
+            // "Vai para, hum, a praia". "Para" is a verb too: "o carro para, hum, a moto não".
+            || (last == "para" && goes_somewhere(self.word(2)))
             // "Mudar a reunião, hum, para as 3"
-            || (has(&["para", "pra"], &next) && self.mentions(MOVES) && is_time(&self.next(hour)))
+            || (has(&["para", "pra"], &next)
+                && self.mentions(MOVES)
+                && is_time(&self.next(hour))
+                && !self.starts_clause_later())
     }
 
     /// "Disse que, hum, vai", not "não sei o que" or "sei lá por que".
@@ -279,23 +364,23 @@ impl<'a> Pause<'a> {
     /// "Você sabe, hum, que eu não gosto", not "ele já sabe, hum, que bom" or "que eu saiba".
     fn says_that(&self) -> bool {
         const WHO: &[&str] = &["eu", "você", "ele", "ela", "eles", "elas", "o", "a", "os", "as", "não"];
-        has(SAYS, self.word(1)) && has(WHO, &self.next(1)) && self.next(2) != "saiba"
+        let far = (2..5).any(|at| has(&["saiba", "lembre", "tenha"], &self.next(at)));
+        // "Beleza, falou, hum, que eu tô atrasado" says goodbye.
+        self.clause.len() > 1
+            && self.word(2) != "quem"
+            && has(SAYS, self.word(1))
+            && has(WHO, &self.next(1))
+            && !far
     }
 
-    /// "Vai para, hum, a praia". "Para" is a verb too: "o carro para, hum, a moto não".
-    fn is_preposition(&self) -> bool {
-        const GOES: &[&str] = &[
-            "vai", "vou", "vamos", "vão", "ir", "indo", "fui", "fomos", "foram", "voltar", "volta",
-            "voltou", "viajar", "mandar", "manda", "mandei", "levar", "leva", "levei", "ligar", "ligou",
-            "mudar", "mudou", "olha", "olhar",
-        ];
-        has(GOES, self.word(2))
-    }
 
     /// "Eu, hum, não sei" and "acho que a gente, hum, vai", not "mais velho que eu".
     fn is_subject_pt(&self) -> bool {
         const APART: &[&str] =
-            &["de", "do", "da", "em", "no", "na", "com", "para", "pra", "que", "também", "mesmo"];
+            &["de", "do", "da", "em", "no", "na", "com", "para", "pra", "que", "também", "mesmo", "por", "sem"];
+        const ANSWERED: &[&str] = &["claro", "lógico", "óbvio"]; // "quem paga? Você, hum, é claro"
+        const ORDERS: &[&str] = &["pergunta", "confere", "avisa", "perguntar"];
+        const FIRST_PERSON: &[&str] = &["acho", "tenho", "sei", "quero", "vou"];
         let (last, len) = (self.word(1), self.clause.len());
         let words = match last {
             "eu" | "você" | "vocês" | "ele" | "ela" | "eles" | "elas" | "nós" => 1,
@@ -308,7 +393,12 @@ impl<'a> Pause<'a> {
             "e" => len == words + 1,
             joint => has(&["mas", "se", "quando", "porque"], joint),
         };
-        joined && self.rest.len() > 1 && !has(APART, &self.next(0))
+        let (next, second) = (self.next(0), self.next(1));
+        let answers = has(ANSWERED, &second)
+            || has(ORDERS, &next)
+            || has(ORDERS, &second)
+            || (last != "eu" && has(FIRST_PERSON, &next));
+        joined && self.rest.len() > 1 && !has(APART, &next) && !answers
     }
 
     /// "O carro é, hum, caro". Without a subject like that the sentence may be over: "pois é".
@@ -321,7 +411,11 @@ impl<'a> Pause<'a> {
         let len = self.clause.len();
         let noun = (3..7).contains(&len) && has(SUBJECT, self.word(len)) && !self.mentions(BENDS);
         let pronoun = len == 2 && self.first && has(&["ele", "ela", "eles", "elas"], self.word(2));
-        has(&["é", "são", "era", "eram"], self.word(1)) && (noun || pronoun)
+        // "A senha é, hum, depois eu te mando", "ela é, hum, tenho certeza"
+        let next = self.next(0);
+        let breaks_off = has(&["tenho", "acho", "pode", "pergunta", "parece", "sei"], &next)
+            || ((is_time(&next) || has(&["depois", "agora"], &next)) && self.starts_clause_later());
+        has(&["é", "são", "era", "eram"], self.word(1)) && (noun || pronoun) && !breaks_off
     }
 
     fn starts_clause_pt(&self) -> bool {
@@ -344,7 +438,10 @@ impl<'a> Pause<'a> {
 }
 
 fn is_number(word: &str) -> bool {
-    const COUNT: &[&str] = &["dois", "duas", "três", "quatro", "cinco", "dez", "two", "three", "ten"];
+    const COUNT: &[&str] = &[
+        "dois", "duas", "três", "quatro", "cinco", "seis", "sete", "oito", "nove", "dez", "two", "three",
+        "four", "five", "six", "seven", "eight", "nine", "ten",
+    ];
     word.starts_with(|c: char| c.is_ascii_digit()) || has(COUNT, word)
 }
 
