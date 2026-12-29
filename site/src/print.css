@@ -1,0 +1,91 @@
+/* On paper the page is its text, in order, with the two pictures of the app. Outside the layers, so
+   these rules win over every layout of the story. */
+@media print {
+  .site-header {
+    position: static;
+    padding: 0;
+  }
+  .site-header nav,
+  .site-footer nav,
+  .skip,
+  .drawing,
+  .fallen,
+  .actions {
+    display: none;
+  }
+  #film,
+  #stage,
+  [data-scene] {
+    position: static;
+    display: block;
+    height: auto;
+    min-height: 0;
+    overflow: visible;
+  }
+  [data-scene],
+  .details,
+  .site-footer {
+    padding: 18px 0;
+    text-align: left;
+  }
+  .caption {
+    position: static;
+    width: auto;
+    margin: 0;
+    opacity: 1;
+    translate: none;
+  }
+  .caption > p {
+    margin-inline: 0;
+  }
+  .example {
+    position: static;
+    width: auto;
+    height: auto;
+    clip-path: none;
+    white-space: normal;
+  }
+  h1,
+  .details h2,
+  [data-scene] h2 {
+    font-size: 26pt;
+  }
+  .details h2 {
+    break-after: avoid;
+  }
+  .feature,
+  .facts {
+    margin-top: 24px;
+  }
+  .feature,
+  .feature--flip {
+    grid-template-columns: 92mm 1fr;
+    align-items: center;
+    gap: 24px;
+  }
+  .feature--flip .shot {
+    order: 0;
+  }
+  .facts {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 18px 32px;
+  }
+  [data-scene],
+  .systems > div,
+  .feature,
+  .facts > div {
+    break-inside: avoid;
+  }
+  /* Browsers leave backgrounds out, and a link needs its address. */
+  .button {
+    min-height: 0;
+    padding: 6px 14px;
+    background: none;
+    color: inherit;
+    white-space: normal;
+  }
+  .button::after {
+    content: ": " attr(href);
+    font-weight: 500;
+  }
+}

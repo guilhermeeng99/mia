@@ -58,8 +58,8 @@
               <h1 tabindex="-1">Your voice, <span class="line">your machine.</span></h1>
               <p>Hold a key and talk. MIA types what you said, cleaned up, wherever your cursor is.</p>
               <div class="actions">
-                <a href="#download" class="button">Download for Windows</a>
-                <a href="#download" class="button button--quiet">Download for Mac</a>
+                <a href="#download" class="button">Download MIA</a>
+                <a href="https://github.com/guilhermeeng99/mia" class="button button--quiet">View on GitHub</a>
               </div>
             </div>
           </section>
@@ -82,7 +82,10 @@
           <section data-scene="clean">
             <div class="caption">
               <h2>Let go. It tidies up.</h2>
-              <p>Ums and repeats drop out, the punctuation goes in, and your own words stay.</p>
+              <p>
+                Pick English or Portuguese. Ums and repeats drop out, the punctuation goes in, and
+                your words stay.
+              </p>
             </div>
             <p class="example">What is left: “Can we move the meeting to three?”</p>
           </section>
@@ -108,20 +111,21 @@
             <div class="caption">
               <h2 tabindex="-1">Download MIA.</h2>
               <p>Free and open source. Pick the file for your system on the release page.</p>
+              <!-- The script puts the visitor's own system first. -->
               <div class="systems">
-                <div>
+                <div data-system="windows">
                   <a href="https://github.com/guilhermeeng99/mia/releases/latest" class="button">Get it for Windows</a>
                   <p class="note">
-                    Windows 10 or 11, the file ending in <b>.exe</b>. MIA is not code-signed yet: if
-                    Windows warns you, choose More info, then Run anyway.
+                    Windows 10 or 11, the <b>.exe</b> file. MIA is not code-signed yet: if Windows
+                    warns you, choose More info, then Run anyway.
                   </p>
                 </div>
-                <div>
-                  <a href="https://github.com/guilhermeeng99/mia/releases/latest" class="button button--quiet">Get it for Mac</a>
+                <div data-system="mac">
+                  <a href="https://github.com/guilhermeeng99/mia/releases/latest" class="button">Get it for Mac</a>
                   <p class="note">
-                    Experimental. macOS 11 or later on Apple Silicon, the file ending in <b>.dmg</b>.
-                    macOS blocks the first launch: allow it in System Settings, Privacy &amp;
-                    Security, Open Anyway.
+                    Experimental. macOS 11 or later on Apple Silicon, the <b>.dmg</b> file. macOS
+                    blocks the first launch: System Settings, Privacy &amp; Security, Open Anyway.
+                    Allow the microphone and Accessibility, so it can hear you and type.
                   </p>
                 </div>
               </div>
@@ -135,15 +139,15 @@
 
         <div class="feature">
           <picture class="shot">
-            <source media="(width < 700px)" srcset="/src/assets/overview-phone.webp" width="1000" height="976" />
+            <source media="(width < 700px)" srcset="/src/assets/history-phone.webp" width="1000" height="1008" />
             <img
-              src="/src/assets/overview-1600.webp"
-              srcset="/src/assets/overview-900.webp 900w, /src/assets/overview-1600.webp 1600w"
+              src="/src/assets/history-1600.webp"
+              srcset="/src/assets/history-900.webp 900w, /src/assets/history-1600.webp 1600w"
               sizes="(width < 1000px) 90vw, 54vw"
               width="1600"
-              height="1272"
+              height="1143"
               loading="lazy"
-              alt="The MIA window: a few usage numbers, the engine it runs on, and the list of recent texts with a button to clear them all."
+              alt="The history in MIA: a list of recent texts with the time and the number of words of each, a button to copy one, and a button to clear them all."
             />
           </picture>
           <div>
@@ -183,8 +187,8 @@
           <div>
             <dt class="tone-sky">Languages</dt>
             <dd>
-              Pick one of 17, or let MIA work out which one you are speaking. Repeats drop out in all
-              of them. Ums and spoken punctuation only in English and Portuguese.
+              Pick the one you speak, out of 17, in the settings. In English and Portuguese, MIA also
+              drops the ums and turns spoken punctuation into signs.
             </dd>
           </div>
           <div>
