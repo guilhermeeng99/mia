@@ -2,7 +2,8 @@
   import { onMount } from "svelte";
   import { isTauri } from "@tauri-apps/api/core";
   import { appVersion } from "./lib/app";
-  import { setUiLanguagePreference } from "./lib/i18n";
+  import PermissionSetup from "./lib/components/PermissionSetup.svelte";
+  import { isMac, setUiLanguagePreference } from "./lib/i18n";
   import { getSettings, updateSettings, type GeneralSettings } from "./lib/settings";
   import { listWhisperModels } from "./lib/stt";
   import Hub from "./lib/components/Hub.svelte";
@@ -118,18 +119,16 @@
     <WindowTitleBar />
     <div class="min-h-0 flex-1"></div>
   </div>
-{:else if showOnboarding}
-  <div class="flex h-screen flex-col overflow-hidden bg-canvas">
-    <WindowTitleBar />
-    <div class="min-h-0 flex-1">
-      <Onboarding ondone={finishOnboarding} />
-    </div>
-  </div>
 {:else}
   <div class="flex h-screen flex-col overflow-hidden bg-canvas">
     <WindowTitleBar />
-    <div class="min-h-0 flex-1">
-      <Hub {version} />
+    {#if isMac}<PermissionSetup />{/if}
+    <div class="min-h-0 flex-1" class:overflow-y-auto={showOnboarding}>
+      {#if showOnboarding}
+        <Onboarding ondone={finishOnboarding} />
+      {:else}
+        <Hub {version} />
+      {/if}
     </div>
   </div>
 {/if}

@@ -2143,7 +2143,7 @@ name = "mia"
 version = "0.1.30"
 dependencies = [
  "arboard",
- "core-foundation",
+ "cc",
  "cpal",
  "enigo",
  "flate2",

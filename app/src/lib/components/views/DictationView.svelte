@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { captureReady } from "../../permissions";
   import { onMount } from "svelte";
   import {
     isMicPermissionDenied,
@@ -330,7 +331,7 @@
       </Field>
     </div>
     <div class="mt-4 flex items-center gap-3">
-      <Button variant="secondary" disabled={micTesting} onclick={runMicTest}>
+      <Button variant="secondary" disabled={micTesting || !$captureReady} onclick={runMicTest}>
         {micTesting ? $i18n.onboarding.listening : $i18n.dictation.testMic}
       </Button>
       {#if micTesting}

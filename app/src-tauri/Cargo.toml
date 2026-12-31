@@ -12,6 +12,9 @@ repository = "https://github.com/guilhermeeng99/mia"
 name = "mia_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
+[target.'cfg(target_os = "macos")'.build-dependencies]
+cc = "1"
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
@@ -61,13 +64,10 @@ windows-sys = { version = "0.59", features = [
     "Win32_System_RemoteDesktop",
 ] }
 
-# macOS port: frontmost-app probe for per-app styles + focus detection (win32.rs) and the
-# Accessibility-permission prompt that synthetic paste needs (macos.rs). Same objc2 /
-# core-foundation versions Tauri already pulls in.
+# macOS frontmost-app probe for per-app styles and focus detection.
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSWorkspace", "NSRunningApplication"] }
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSString"] }
-core-foundation = "0.10"
 
 # TinyASR does all its recognition on our CPU time: built for size (`s`) or unoptimized it
 # is far too slow for live dictation, so it alone is built for speed, in dev builds too.

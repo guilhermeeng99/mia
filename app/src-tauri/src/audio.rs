@@ -414,11 +414,14 @@ fn input_name(device_id: Option<&str>) -> String {
 /// don't want the meter simply ignore the channel.)
 #[tauri::command]
 pub fn test_microphone(
+    _app: tauri::AppHandle,
     state: State<'_, CaptureState>,
     ms: Option<u32>,
     level: Channel<CaptureEvent>,
     device_id: Option<String>,
 ) -> Result<MicTest, String> {
+    #[cfg(target_os = "macos")]
+    crate::permissions::require_capture(&_app)?;
     let dur = ms.unwrap_or(1500).clamp(200, 5000);
     begin_capture(&state, device_id.as_deref(), Some(level), None)?;
     std::thread::sleep(Duration::from_millis(dur as u64));

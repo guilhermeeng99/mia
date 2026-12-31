@@ -524,6 +524,16 @@ pub fn on_shortcut_event(app: &AppHandle, pressed: bool) {
         *e = next;
         intent
     };
+    // Do not publish Start or leave a toggle armed after a blocked key press.
+    #[cfg(target_os = "macos")]
+    if matches!(intent, Some(DictationIntent::Start))
+        && crate::permissions::require_capture(app).is_err()
+    {
+        if let Ok(mut edge) = rt.edge.lock() {
+            *edge = EdgeState::default();
+        }
+        return;
+    }
     let Some(intent) = intent else {
         return;
     };
@@ -546,6 +556,11 @@ pub fn on_shortcut_event(app: &AppHandle, pressed: bool) {
                 let result = crate::dictation::start_from_hotkey(app.clone());
                 if result.is_ok() {
                     on_session_start(&app);
+                } else if let Some(rt) = app.try_state::<HotkeyRuntime>() {
+                    // Access may have changed between the shortcut and capture.
+                    if let Ok(mut edge) = rt.edge.lock() {
+                        *edge = EdgeState::default();
+                    }
                 }
                 result
             }

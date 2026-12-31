@@ -263,7 +263,7 @@ pub fn inject(text: &str, mode: InjectMode, settings: &InjectSettings) -> Result
     // here: a dialog stealing focus mid-dictation would derail the target app — MIA
     // asks at launch instead (lib.rs).
     #[cfg(target_os = "macos")]
-    if !crate::macos::accessibility_trusted(false) {
+    if !crate::macos::accessibility_trusted() {
         return Err(crate::macos::ACCESSIBILITY_REQUIRED.to_string());
     }
     match pick_backend(mode, text.chars().count(), settings) {

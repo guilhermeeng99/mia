@@ -378,3 +378,5 @@ Transitions:
 - **File-transcription mode** — MIA is live-only; a future batch/file path would use ffmpeg
   preprocessing plus the same Whisper registry/download policy ([../ROADMAP.md](../ROADMAP.md)).
 - **macOS / Linux** — Windows-only v1 ([ADR-011](architecture.md#adr-011-windows-only-v1-deliberate)).
+
+On macOS, require both live grants before starting capture (see [permission setup](onboarding.md#macos-permission-setup)). Stop and cancel remain available. Keep the paste-time check for revocation during a session.

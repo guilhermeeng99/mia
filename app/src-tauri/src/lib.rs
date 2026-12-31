@@ -20,6 +20,8 @@ pub mod inject;
 mod keystate_macos;
 #[cfg(target_os = "macos")]
 mod macos;
+#[cfg(target_os = "macos")]
+mod permissions;
 mod model_files;
 pub mod persist;
 pub mod power_resume;
@@ -148,12 +150,6 @@ pub fn run() {
             // `shadow: false` removes the Win11 DWM top-line artifact, so request
             // rounded corners explicitly for the frameless main window.
             win32::apply_main_window_rounded_corners(app.handle());
-            // macOS gates synthetic input (the paste) behind Accessibility trust. Ask at
-            // every launch while it is missing — not mid-dictation (inject.rs only reports
-            // it). With a stable signing identity the grant survives updates, so a trusted
-            // install never sees this again (macos.rs).
-            #[cfg(target_os = "macos")]
-            macos::accessibility_trusted(true);
             // Load preferences once at startup; failure-safe (defaults on a missing
             // or corrupt file, never a startup failure — settings.rs Rule 4/5).
             // Hydrate the already-managed (default) state from disk now that the
@@ -163,6 +159,8 @@ pub fn run() {
             let hk_cfg = loaded.hotkey.clone();
             let launch_at_login = loaded.general.launch_at_login;
             let start_hidden = should_start_hidden(launched_by_autostart(), &loaded.general);
+            #[cfg(target_os = "macos")]
+            let start_hidden = start_hidden && permissions::current().ready();
             let startup_model = loaded.model.model.clone();
             app.state::<settings::SettingsState>().hydrate(loaded);
             // Sync the OS autostart entry to the saved preference (best-effort).
@@ -243,6 +241,10 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             app_version,
+            #[cfg(target_os = "macos")]
+            permissions::permission_status,
+            #[cfg(target_os = "macos")]
+            permissions::configure_permission,
             audio::list_input_devices,
             audio::test_microphone,
             audio::open_mic_privacy,

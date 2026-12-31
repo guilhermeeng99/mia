@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { captureReady } from "../../permissions";
   import { onMount } from "svelte";
   import { listen } from "@tauri-apps/api/event";
   import { formatAccelerator, getHotkey, type HotkeyConfig } from "../../hotkey";
@@ -177,6 +178,7 @@
 <ErrorBanner message={error} />
 
 <div class="flex flex-col gap-6">
+  {#if $captureReady}
   <Card tone="seafoam">
     <p class="text-body-lg font-bold">{$i18n.overview.readyTitle}</p>
     <p class="mt-2 max-w-[34ch] text-body-lg">
@@ -186,7 +188,14 @@
         {$i18n.overview.readyWithoutHotkey}
       {/if}
     </p>
+    {#if isMac}
+      <div class="mt-3 flex flex-wrap gap-2">
+        <Pill tone="success">✓ {$i18n.permissions.mic}</Pill>
+        <Pill tone="success">✓ {$i18n.permissions.access}</Pill>
+      </div>
+    {/if}
   </Card>
+  {/if}
 
   <section>
     <div class="mb-3 flex items-center justify-between">

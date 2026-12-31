@@ -348,6 +348,8 @@ fn start_dictation_blocking(app: AppHandle, events: DictationEvents) -> Result<(
     if PIPELINE_ACTIVE.load(Ordering::Acquire) {
         return Err("transcricao em segundo plano em andamento".to_string());
     }
+    #[cfg(target_os = "macos")]
+    crate::permissions::require_capture(&app)?;
     let capture = app.state::<crate::audio::CaptureState>();
     let settings = app.state::<crate::settings::SettingsState>();
     let focus = app.state::<FocusContext>();

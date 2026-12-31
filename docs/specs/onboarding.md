@@ -321,3 +321,19 @@ Hotkey step: Idle(default prefilled) → Recording(capturing chord) → Bound(ch
 - **macOS / Linux permission flows** (Accessibility/TCC, Wayland) — Windows-only v1 (ADR-011); deferred
   to Phase 5 / Backlog (see [../ROADMAP.md](../ROADMAP.md)).
 - **Importing/migrating settings from Toolzy or other tools** — backlog.
+
+## macOS permission setup
+
+1. Check microphone authorization and Accessibility trust without prompting before
+   deciding to hide the Hub. Missing access reveals setup even on existing installs.
+2. The main window shows both checks. While blocked, the user can still browse
+   settings. Check again on focus, periodically while visible and on every start.
+   Only both grants allow audio capture, including the mic test. A blocked hotkey
+   reveals setup without arming a toggle, microphone, HUD or transcription.
+3. Only the user can authorize. Request undetermined audio access via AVFoundation,
+   otherwise open the microphone pane. For Accessibility open its pane with a
+   movable floating guide. Drag the running app bundle into the list if absent.
+   Close on confirmed trust, manual dismissal or timeout. Never infer trust from a drop.
+4. Commands return Result with the live snapshot or guide launch result. Test first
+   run, denial, regrant, revocation, both hotkey modes, duplicate clicks and distinct
+   MIA and MIA Dev identities. No screen recording or input monitoring required.

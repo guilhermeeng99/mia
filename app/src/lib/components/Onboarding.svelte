@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { captureReady } from "../permissions";
   import { Channel } from "@tauri-apps/api/core";
   import { onMount } from "svelte";
   import { languageSupported,languageReady } from "../activeModel";
@@ -162,7 +163,7 @@
         <h1 class="font-display text-page">{$i18n.onboarding.micTitle}</h1>
         <p class="mt-3 text-body-lg text-ink-soft">{$i18n.onboarding.micBody}</p>
         <div class="mt-4 flex items-center gap-3">
-          <Button variant="secondary" disabled={micTesting} onclick={runMicTest}>
+          <Button variant="secondary" disabled={micTesting || !$captureReady} onclick={runMicTest}>
             {micTesting ? $i18n.onboarding.listening : $i18n.onboarding.test}
           </Button>
           {#if micTesting}

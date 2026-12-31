@@ -6,6 +6,20 @@ export type UiLocale = Exclude<UiLanguagePreference, "system">;
 const en = {
   locale: "en",
   dateLocale: "en-US",
+  permissions: {
+    title: "Set up dictation",
+    blocked: "Dictation blocked",
+    mic: "Microphone",
+    micHelp: "To hear you while you dictate.",
+    access: "Accessibility",
+    accessHelp: "To insert text in the active app.",
+    allow: "Allow",
+    configure: "Configure",
+    granted: "Allowed",
+    guideTitle: "Enable Accessibility",
+    guideHelp:
+      "If the app is missing, drag this icon into the list. Turn on the switch next to the app.",
+  },
   generic: {
     add: "Add",
     back: "Back",
@@ -311,6 +325,20 @@ export type Messages = typeof en;
 const pt: Messages = {
   locale: "pt",
   dateLocale: "pt-BR",
+  permissions: {
+    title: "Configure o ditado",
+    blocked: "Ditado bloqueado",
+    mic: "Microfone",
+    micHelp: "Para ouvir sua voz durante o ditado.",
+    access: "Acessibilidade",
+    accessHelp: "Para inserir o texto no aplicativo em uso.",
+    allow: "Permitir",
+    configure: "Configurar",
+    granted: "Permitido",
+    guideTitle: "Ative a Acessibilidade",
+    guideHelp:
+      "Se o app não estiver na lista, arraste este ícone para lá. Ative a chave ao lado do aplicativo.",
+  },
   generic: {
     add: "Adicionar",
     back: "Voltar",
@@ -617,6 +645,20 @@ const es: Messages = {
   ...en,
   locale: "es",
   dateLocale: "es-ES",
+  permissions: {
+    title: "Configura el dictado",
+    blocked: "Dictado bloqueado",
+    mic: "Micrófono",
+    micHelp: "Para oírte mientras dictas.",
+    access: "Accesibilidad",
+    accessHelp: "Para insertar texto en la aplicación activa.",
+    allow: "Permitir",
+    configure: "Configurar",
+    granted: "Permitido",
+    guideTitle: "Activa Accesibilidad",
+    guideHelp:
+      "Si falta la aplicación, arrastra este icono a la lista. Activa el interruptor junto a la aplicación.",
+  },
   generic: {
     ...en.generic,
     add: "Añadir",
@@ -931,6 +973,20 @@ const fr: Messages = {
   ...es,
   locale: "fr",
   dateLocale: "fr-FR",
+  permissions: {
+    title: "Configurer la dictée",
+    blocked: "Dictée bloquée",
+    mic: "Microphone",
+    micHelp: "Pour entendre votre voix pendant la dictée.",
+    access: "Accessibilité",
+    accessHelp: "Pour insérer du texte dans l’application active.",
+    allow: "Autoriser",
+    configure: "Configurer",
+    granted: "Autorisé",
+    guideTitle: "Activer l’accessibilité",
+    guideHelp:
+      "Si l’app est absente, faites glisser son icône dans la liste. Activez ensuite son interrupteur.",
+  },
   generic: {
     ...es.generic,
     add: "Ajouter",
@@ -1245,6 +1301,20 @@ const de: Messages = {
   ...fr,
   locale: "de",
   dateLocale: "de-DE",
+  permissions: {
+    title: "Diktat einrichten",
+    blocked: "Diktat gesperrt",
+    mic: "Mikrofon",
+    micHelp: "Für die Aufnahme beim Diktieren.",
+    access: "Bedienungshilfen",
+    accessHelp: "Für die Texteingabe in der aktiven App.",
+    allow: "Erlauben",
+    configure: "Einrichten",
+    granted: "Erlaubt",
+    guideTitle: "Bedienungshilfen aktivieren",
+    guideHelp:
+      "Fehlt die App, ziehe dieses Symbol in die Liste. Aktiviere den Schalter neben der App.",
+  },
   generic: {
     ...fr.generic,
     add: "Hinzufügen",
@@ -1556,6 +1626,20 @@ const it: Messages = {
   ...fr,
   locale: "it",
   dateLocale: "it-IT",
+  permissions: {
+    title: "Configura la dettatura",
+    blocked: "Dettatura bloccata",
+    mic: "Microfono",
+    micHelp: "Per sentirti durante la dettatura.",
+    access: "Accessibilità",
+    accessHelp: "Per inserire testo nell’app attiva.",
+    allow: "Consenti",
+    configure: "Configura",
+    granted: "Consentito",
+    guideTitle: "Attiva Accessibilità",
+    guideHelp:
+      "Se l’app non è presente, trascina questa icona nell’elenco. Attiva l’interruttore accanto all’app.",
+  },
   generic: {
     ...fr.generic,
     add: "Aggiungi",
@@ -1864,6 +1948,20 @@ const ja: Messages = {
   ...en,
   locale: "ja",
   dateLocale: "ja-JP",
+  permissions: {
+    title: "音声入力の設定",
+    blocked: "音声入力は無効です",
+    mic: "マイク",
+    micHelp: "音声入力中に声を聞き取ります。",
+    access: "アクセシビリティ",
+    accessHelp: "使用中のアプリに文字を入力します。",
+    allow: "許可",
+    configure: "設定",
+    granted: "許可済み",
+    guideTitle: "アクセシビリティを有効にする",
+    guideHelp:
+      "アプリがない場合はこのアイコンをリストにドラッグし、アプリの横のスイッチをオンにしてください。",
+  },
   generic: {
     add: "追加",
     back: "戻る",
@@ -2165,6 +2263,19 @@ const zh: Messages = {
   ...ja,
   locale: "zh",
   dateLocale: "zh-CN",
+  permissions: {
+    title: "设置听写",
+    blocked: "听写已停用",
+    mic: "麦克风",
+    micHelp: "用于听取您的口述。",
+    access: "辅助功能",
+    accessHelp: "用于在当前应用中输入文字。",
+    allow: "允许",
+    configure: "设置",
+    granted: "已允许",
+    guideTitle: "启用辅助功能",
+    guideHelp: "如果列表中没有此应用，请将该图标拖入列表，然后打开应用旁的开关。",
+  },
   generic: {
     add: "添加",
     back: "返回",
