@@ -144,6 +144,21 @@ pub struct SttState {
     loading: Mutex<()>,
     warm_target: Mutex<Option<String>>,
     downloads: Mutex<HashMap<String, Arc<AtomicBool>>>,
+    // Secondary slots never acquire children. Only the managed root owns this cache.
+    comparisons: Mutex<HashMap<String, Arc<SttState>>>,
+}
+
+impl SttState {
+    pub fn comparison(&self, id: &str) -> Result<Arc<SttState>, String> {
+        let mut slots = self.comparisons.lock().map_err(|_| "comparison lock poisoned")?;
+        Ok(slots.entry(id.to_owned()).or_default().clone())
+    }
+
+    pub fn retain_comparisons(&self, selected: &[String]) {
+        if let Ok(mut slots) = self.comparisons.lock() {
+            slots.retain(|id, _| selected.contains(id));
+        }
+    }
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -632,6 +647,9 @@ pub fn delete_whisper_model(
         }
     }
 
+    if let Ok(mut slots) = stt.comparisons.lock() {
+        slots.remove(&model);
+    }
     let dir = models_dir(&app)?;
     if def.family == ModelFamily::TinyAsr {
         tinyasr_packs::delete(&dir)?;
@@ -1136,11 +1154,15 @@ fn warm_model_inner(app: &AppHandle, state: &SttState, model: &str) -> Result<()
     Ok(())
 }
 
-/// Load a model into its warm engine. Idempotent if already warm with the same model.
-/// Returns once it can serve.
-pub fn warm_model(app: &AppHandle, state: &SttState, model: &str) -> Result<(), String> {
+/// Keep model selection and inference in one slot so a racing warm-up cannot
+/// put another model's output under this model's label.
+pub fn recognize_model(
+    app: &AppHandle, state: &SttState, model: &str, samples: &[f32],
+    language: Option<&str>, prompt: Option<&str>,
+) -> Result<Transcript, String> {
     let _loading = state.loading.lock().map_err(|_| "stt state poisoned".to_string())?;
-    warm_model_inner(app, state, model)
+    warm_model_inner(app, state, model)?;
+    transcribe_chunk(state, samples, language, prompt)
 }
 
 /// Warm the selected model without blocking Tauri startup or settings IPC.
@@ -1243,6 +1265,7 @@ fn post_utterance(
 
 /// Free the warm engine and its RAM (also runs on app exit via `Drop`).
 pub fn unload(state: &SttState) -> Result<(), String> {
+    state.retain_comparisons(&[]);
     if let Ok(mut target) = state.warm_target.lock() {
         *target = None;
     }
@@ -1281,6 +1304,22 @@ pub fn warm_status(state: tauri::State<'_, SttState>) -> Result<WarmStatus, Stri
             gpu: false,
         },
     })
+}
+
+/// Exercise the same local servers without opening a microphone or a webview.
+#[cfg(all(test, target_os = "macos"))]
+pub(crate) fn compare_test_clip(dir: &Path, id: &str, samples: &[f32]) -> Result<Transcript, String> {
+    let models = dir.join("models");
+    if id == "tinyasr" {
+        return tinyasr_engine::Engine::load(&models)?.transcribe(samples, Some("pt"), None);
+    }
+    let port = free_port()?;
+    let model = models.join(offered_def(id)?.files[0].file);
+    let args = crispasr::server_args(&model, &models.join(VAD_FILENAME), port, 4);
+    let exe = dir.join("engine-crispasr/crispasr");
+    let mut server = Sidecar { child: spawn_server(&exe, &args)?, port };
+    wait_for_server(&mut server.child, port, Readiness::Health, crispasr::warm_timeout(id))?;
+    post_utterance(port, ModelFamily::Cohere, samples, Some("pt"), None)
 }
 
 #[cfg(test)]

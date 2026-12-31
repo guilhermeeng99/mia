@@ -208,6 +208,12 @@ const en = {
       `The selected language does not work with ${model}: nothing would be typed. Pick another language or a Whisper model.`,
   },
   models: {
+    comparison: {
+      title: "Compare models",
+      help: "The primary model comes first. Enable other installed models to compare the same recording. More models use more memory. A dash means no result.",
+      primary: "Primary",
+      reset: "Use only the primary model",
+    },
     title: "Models & Engine",
     subtitle: "Download a speech model once, then stay 100% offline.",
     whisperTitle: "Speech model",
@@ -527,6 +533,12 @@ const pt: Messages = {
       `O idioma escolhido não funciona com o ${model}: nada seria digitado. Escolha outro idioma ou um modelo Whisper.`,
   },
   models: {
+    comparison: {
+      title: "Comparar modelos",
+      help: "O principal aparece primeiro. Ative outros modelos instalados para comparar a mesma gravação. Cada modelo usa mais memória. Um traço indica que não houve resultado.",
+      primary: "Principal",
+      reset: "Usar só o principal",
+    },
     title: "Modelos & Motor",
     subtitle: "Baixe um modelo de voz uma vez. Depois, 100% offline.",
     whisperTitle: "Modelo de voz",
@@ -852,6 +864,12 @@ const es: Messages = {
   },
   models: {
     ...pt.models,
+    comparison: {
+      title: "Comparar modelos",
+      help: "El principal aparece primero. Activa otros modelos instalados para comparar la misma grabación. Usan más memoria. Un guion indica que no hay resultado.",
+      primary: "Principal",
+      reset: "Usar solo el principal",
+    },
     title: "Modelos y motor",
     subtitle: "Descarga un modelo de voz una vez. Después, 100% offline.",
     whisperTitle: "Modelo de voz",
@@ -1179,6 +1197,12 @@ const fr: Messages = {
   },
   models: {
     ...es.models,
+    comparison: {
+      title: "Comparer les modèles",
+      help: "Le modèle principal apparaît en premier. Activez d’autres modèles installés pour comparer le même enregistrement. Ils utilisent plus de mémoire. Un tiret indique un résultat absent.",
+      primary: "Principal",
+      reset: "Modèle principal seul",
+    },
     title: "Modèles et moteur",
     subtitle: "Téléchargez un modèle vocal une fois. Ensuite, 100% offline.",
     whisperTitle: "Modèle vocal",
@@ -1510,6 +1534,12 @@ const de: Messages = {
   },
   models: {
     ...fr.models,
+    comparison: {
+      title: "Modelle vergleichen",
+      help: "Das Hauptmodell steht zuerst. Weitere installierte Modelle vergleichen dieselbe Aufnahme und benötigen mehr Speicher. Ein Strich bedeutet kein Ergebnis.",
+      primary: "Hauptmodell",
+      reset: "Nur Hauptmodell",
+    },
     title: "Modelle & Engine",
     subtitle: "Laden Sie ein Sprachmodell einmal herunter. Danach 100% offline.",
     whisperTitle: "Sprachmodell",
@@ -1833,6 +1863,12 @@ const it: Messages = {
   },
   models: {
     ...fr.models,
+    comparison: {
+      title: "Confronta modelli",
+      help: "Il modello principale appare per primo. Attiva altri modelli installati per confrontare la stessa registrazione. Usano più memoria. Un trattino indica un risultato assente.",
+      primary: "Principale",
+      reset: "Usa solo il principale",
+    },
     title: "Modelli e motore",
     subtitle: "Scarica un modello vocale una volta. Poi, 100% offline.",
     whisperTitle: "Modello vocale",
@@ -2148,6 +2184,12 @@ const ja: Messages = {
   },
   models: {
     ...en.models,
+    comparison: {
+      title: "モデルを比較",
+      help: "メインモデルが最初に表示されます。インストール済みのモデルを追加すると、同じ録音を比較できます。メモリ使用量が増えます。結果がない場合は「—」になります。",
+      primary: "メイン",
+      reset: "メインのみ使用",
+    },
     title: "モデルとエンジン",
     subtitle: "音声モデルは一度だけダウンロードします。その後は 100% オフラインです。",
     whisperTitle: "音声モデル",
@@ -2458,6 +2500,12 @@ const zh: Messages = {
   },
   models: {
     ...ja.models,
+    comparison: {
+      title: "比较模型",
+      help: "主模型排在首位。启用其他已安装的模型来比较同一段录音。更多模型会占用更多内存。破折号表示没有结果。",
+      primary: "主模型",
+      reset: "仅使用主模型",
+    },
     title: "模型与引擎",
     subtitle: "语音模型下载一次即可，之后 100% 离线。",
     whisperTitle: "语音模型",

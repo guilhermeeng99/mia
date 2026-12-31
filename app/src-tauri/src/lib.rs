@@ -9,6 +9,7 @@
 pub mod app_styles;
 pub mod audio;
 pub mod cleanup;
+mod comparison;
 pub mod crispasr;
 pub mod dictation;
 pub mod dictionary;

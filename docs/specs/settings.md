@@ -427,3 +427,9 @@ Update (About tab): Idle → Checking → UpToDate | UpdateAvailable → Downloa
   ([design-system.md](design-system.md#11-out-of-scope-v1)).
 - **Exposing anti-hallucination STT internals** as tunable settings — fixed by ADR-007.
 - **macOS / Linux settings parity** — Windows-only V1 (ADR-011); Phase 5 / Backlog.
+
+## MIA Dev · model comparison
+
+In MIA Dev, model.comparisonModels is an ordered list of additional installed
+model IDs. Default empty. Ignore duplicates, the primary ID and unknown IDs.
+The official bundle never runs comparison, regardless of saved preferences.

@@ -201,7 +201,7 @@ fn join_words(words: &[Word]) -> String {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::cleanup::{lang_from_code, Lang};
     use crate::stt_catalog::TINYASR_LANGUAGES;
@@ -299,8 +299,8 @@ mod tests {
 
     /// Speak `text` with the macOS `say` command and return it as 16 kHz mono samples.
     #[cfg(target_os = "macos")]
-    fn spoken(voice: &str, text: &str) -> Vec<f32> {
-        let path = std::env::temp_dir().join(format!("mia-say-{voice}-{}.wav", std::process::id()));
+    pub(crate) fn spoken(voice: &str, text: &str) -> Vec<f32> {
+        let path = std::env::temp_dir().join(format!("mia-say-{voice}-{}-{:?}.wav", std::process::id(), std::thread::current().id()));
         let status = std::process::Command::new("say")
             .args(["-v", voice, "--data-format=LEI16@16000", "-o"])
             .arg(&path)

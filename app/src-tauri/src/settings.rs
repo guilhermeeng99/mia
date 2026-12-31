@@ -251,11 +251,13 @@ pub struct ModelSettings {
     pub model: String,
     pub engine: Engine,
     pub unload_on_idle: bool,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub comparison_models: Vec<String>,
 }
 
 impl Default for ModelSettings {
     fn default() -> Self {
-        Self { model: DEFAULT_MODEL_ID.to_string(), engine: Engine::Cpu, unload_on_idle: false }
+        Self { model: DEFAULT_MODEL_ID.to_string(), engine: Engine::Cpu, unload_on_idle: false, comparison_models: Vec::new() }
     }
 }
 
@@ -425,6 +427,10 @@ pub fn validate(mut s: Settings) -> Settings {
     if s.model.model.trim().is_empty() {
         s.model.model = DEFAULT_MODEL_ID.to_string();
     }
+    let mut seen = std::collections::HashSet::new();
+    s.model.comparison_models.retain(|id| {
+        *id != s.model.model && crate::stt_catalog::model_def(id).is_some() && seen.insert(id.clone())
+    });
     // Drop blank / duplicate per-app rules so a malformed UI write can't break matching.
     s.per_app.styles = crate::app_styles::sanitize(std::mem::take(&mut s.per_app.styles));
     s
@@ -653,9 +659,14 @@ pub fn update_settings(
     state.set(next.clone())?;
     // Side effect: any model-setting change invalidates the warm engine after the
     // new setting is durable, then warms the chosen model off the IPC path.
-    if next.model != current.model {
+    if next.model.model != current.model.model || next.model.engine != current.model.engine
+        || next.model.unload_on_idle != current.model.unload_on_idle
+    {
         let _ = crate::stt::unload(&stt);
         crate::stt::warm_model_in_background(app.clone(), next.model.model.clone());
+    }
+    if next.model.comparison_models != current.model.comparison_models {
+        stt.retain_comparisons(&next.model.comparison_models);
     }
     // Side effect: keep the OS autostart entry in sync with the toggle (best-effort).
     if next.general.launch_at_login != current.general.launch_at_login {

@@ -143,6 +143,7 @@ export interface ModelSettings {
   model: string;
   engine: Engine;
   unloadOnIdle: boolean;
+  comparisonModels?: string[];
 }
 
 export interface AudioSettings {

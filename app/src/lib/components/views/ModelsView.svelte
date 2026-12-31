@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { isDevBundle } from "../../app";
+  import Toggle from "../ui/Toggle.svelte";
   import { Channel } from "@tauri-apps/api/core";
   import { onMount } from "svelte";
   import {
@@ -16,7 +18,7 @@
     type WarmStatus,
     type WhisperModel,
   } from "../../stt";
-  import { dictationLanguage, languageSupported, refreshActiveModel } from "../../activeModel";
+  import { dictationLanguage, languageReady, languageSupported, refreshActiveModel } from "../../activeModel";
   import { dictationLanguageOptions, i18n, isMac } from "../../i18n";
   import { getSettings, updateSettings, type ModelSettings } from "../../settings";
   import ErrorBanner from "../ui/ErrorBanner.svelte";
@@ -43,6 +45,10 @@
   // CrispASR for Cohere; TinyASR is CPU only). Presentation only.
   let models = $state<WhisperModel[]>([]);
   let modelSettings = $state<ModelSettings | null>(null);
+  let dev = $state(false);
+  let savingComparison = $state(false);
+  const extras = $derived(modelSettings?.comparisonModels ?? []);
+  const compareLabels = $derived($i18n.models.comparison);
   let activeModel = $state("");
   let warm = $state<WarmStatus | null>(null);
   let gpu = $state<GpuStatus | null>(null);
@@ -190,6 +196,7 @@
   }
 
   onMount(() => {
+    isDevBundle().then((enabled) => (dev = enabled)).catch(fail);
     loadModels().catch(fail);
     getSettings()
       .then((s) => {
@@ -202,6 +209,20 @@
     gpuEngineStatus().then((g) => (gpu = g)).catch(fail);
     return clearWarmPoll;
   });
+
+  async function saveComparison(ids: string[]) {
+    if (!dev || !modelSettings || savingComparison) return;
+    error = null;
+    savingComparison = true;
+    try {
+      const next = await updateSettings({ model: { ...modelSettings, comparisonModels: ids } });
+      modelSettings = next.model;
+    } catch (e) {
+      fail(e);
+    } finally {
+      savingComparison = false;
+    }
+  }
 
   async function selectModel(id: string) {
     error = null;
@@ -322,6 +343,41 @@
 <ErrorBanner message={error} />
 
 <div class="flex flex-col gap-6">
+  {#if dev && modelSettings}
+    <Card>
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <h2 class="font-display text-title">{compareLabels.title}</h2>
+        {#if extras.length}
+          <Button size="sm" variant="secondary" disabled={savingComparison} onclick={() => saveComparison([])}>
+            {compareLabels.reset}
+          </Button>
+        {/if}
+      </div>
+      <p class="mt-2 text-body text-ink-soft">{compareLabels.help}</p>
+      <div class="mt-3 flex items-center gap-3">
+        <Pill tone="success">{compareLabels.primary}</Pill>
+        <strong>{activeModelLabel()}</strong>
+      </div>
+      {#each models.filter((m) => m.id !== activeModel) as m (m.id)}
+        {@const selected = extras.includes(m.id)}
+        <div class="mt-2 flex flex-wrap items-center gap-3">
+          <Toggle
+            checked={selected}
+            label={m.label}
+            disabled={savingComparison || !!deletingModel || (!selected && (!m.downloaded || !languageReady(m, $dictationLanguage)))}
+            onchange={(on) => saveComparison(on ? [...extras, m.id] : extras.filter((id) => id !== m.id))}
+          />
+          {#if !m.downloaded}
+            <span class="text-caption text-ink-soft">↓ {formatSizeMb(m.sizeMb, $i18n.dateLocale)}</span>
+          {:else if !languageReady(m, $dictationLanguage)}
+            <span class="text-caption text-danger">{$i18n.models.languageWarning($dictationLanguage)}</span>
+          {:else if selected}
+            <Pill tone="info">{extras.indexOf(m.id) + 2}</Pill>
+          {/if}
+        </div>
+      {/each}
+    </Card>
+  {/if}
   <Card>
     <h2 class="font-display text-title">{$i18n.models.whisperTitle}</h2>
     <p class="mt-1 text-body text-ink-soft">
@@ -402,7 +458,7 @@
                   <Button
                     variant="secondary"
                     size="sm"
-                    disabled={downloading !== null || deletingModel !== null || !!model.missingPacks[$dictationLanguage]}
+                    disabled={savingComparison || downloading !== null || deletingModel !== null || !!model.missingPacks[$dictationLanguage]}
                     onclick={() => selectModel(model.id)}
                   >
                     {$i18n.generic.select}
@@ -412,7 +468,7 @@
                   <Button
                     variant="danger"
                     size="sm"
-                    disabled={downloading !== null || deletingModel !== null}
+                    disabled={savingComparison || downloading !== null || deletingModel !== null || (dev && extras.includes(model.id))}
                     onclick={() => (confirmDeleteModel = model)}
                   >
                     {deletingModel === model.id ? $i18n.generic.deleting : $i18n.generic.delete}

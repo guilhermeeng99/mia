@@ -380,3 +380,11 @@ Transitions:
 - **macOS / Linux** — Windows-only v1 ([ADR-011](architecture.md#adr-011-windows-only-v1-deliberate)).
 
 On macOS, require both live grants before starting capture (see [permission setup](onboarding.md#macos-permission-setup)). Stop and cancel remain available. Keep the paste-time check for revocation during a session.
+
+## MIA Dev · model comparison
+
+MIA Dev only (com.guilhermeeng99.mia.dev) may compare the primary and selected
+additional models. Share a single PCM buffer across parallel recognizers. Apply
+the same cleanup, dictionary and snippets per result before labeling. Paste and
+save one block in selection order. Count one utterance for stats. A missing
+result gets a dash if another model succeeds. Never inject labels alone.

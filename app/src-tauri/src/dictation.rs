@@ -476,49 +476,31 @@ fn run_dictation_tail(
         e
     };
 
-    crate::stt::warm_model(&app, &stt_state, &s.model.model).map_err(|e| fail(&events, e))?;
-    crate::dlog!("[dictation] warm engine ready (model={})", s.model.model);
     let stt_start = crate::persist::now_ms();
     let lang = stt_lang(lang_pref);
-    // Snapshot the dictionary once: its bias terms become the engine's recognition hint
-    // (spelling nudge) AND the post-STT replacement set (custom-dictionary.md).
-    let (entries, dsettings) = dict.snapshot()?;
-    // Whisper takes it as initial prompt and TinyASR as context phrases; with a Cohere
-    // model the dictionary works through the post-transcript replacement alone
-    // (custom-dictionary.md Rule 13).
-    let bias = if crate::stt_catalog::model_supports_bias(&s.model.model) {
-        crate::dictionary::build_bias_prompt(&entries, &dsettings)
-    } else {
-        String::new()
-    };
-    let heard = match crate::stt::transcribe_chunk(
-        &stt_state,
-        &samples,
-        lang.as_deref(),
-        (!bias.is_empty()).then_some(bias.as_str()),
-    ) {
-        Ok(heard) => heard,
-        Err(e) => return Err(fail(&events, e)),
-    };
-    let stt_end = crate::persist::now_ms();
-    crate::dlog!(
-        "[dictation] transcript: {} in {} ms (language={})",
-        crate::inject::redact_for_log(&heard.text),
-        stt_end.saturating_sub(stt_start),
-        lang.as_deref().or(heard.language.as_deref()).unwrap_or("unknown")
-    );
-
+    // Freeze the same post-processing rules for every result of this recording.
+    let (entries, dsettings) = dict.snapshot().map_err(|e| fail(&events, e))?;
+    let bias = crate::dictionary::build_bias_prompt(&entries, &dsettings);
     let opts = crate::app_styles::merge_cleanup(cleanup_options(&s.cleanup), style.as_ref());
-    let rules = cleanup_lang(lang_pref, heard.language.as_deref(), &heard.text);
-    let cleaned = crate::cleanup::clean(&heard.text, rules, &opts);
-    let dicted = crate::dictionary::apply_dictionary(&cleaned, &entries, &dsettings);
-    // Snippet expansion is gated by a master switch (settings.general.snippets_enabled).
-    let final_text = if s.general.snippets_enabled {
-        let set = crate::snippets::compile_snippets(&snips.snapshot()?);
-        crate::snippets::expand_snippets(&dicted, &set).output
+    let snippets = if s.general.snippets_enabled {
+        Some(crate::snippets::compile_snippets(&snips.snapshot().map_err(|e| fail(&events, e))?))
     } else {
-        dicted
+        None
     };
+    let output = crate::comparison::transcribe(
+        &app, &stt_state, &s.model, &samples, lang.as_deref(), &bias,
+        |heard| {
+            let rules = cleanup_lang(lang_pref, heard.language.as_deref(), &heard.text);
+            let cleaned = crate::cleanup::clean(&heard.text, rules, &opts);
+            let dicted = crate::dictionary::apply_dictionary(&cleaned, &entries, &dsettings);
+            match &snippets {
+                Some(set) => crate::snippets::expand_snippets(&dicted, set).output,
+                None => dicted,
+            }
+        },
+    ).map_err(|e| fail(&events, e))?;
+    let stt_end = crate::persist::now_ms();
+    let final_text = output.text;
 
     if final_text.trim().is_empty() {
         crate::dlog!("[dictation] nothing to inject (empty after cleanup)");
@@ -580,7 +562,7 @@ fn run_dictation_tail(
     let elapsed = done.saturating_sub(t0);
     let _ = stats.record_and_save(
         &app,
-        crate::stats::count_words(&final_text),
+        output.words,
         elapsed,
         today_days(),
     );
@@ -588,7 +570,7 @@ fn run_dictation_tail(
     events.send(DictationEvent::StateChanged { phase: Phase::Idle });
     show_phase(&app, Phase::Idle, None);
     Ok(build_result(
-        chars, lang.or(heard.language), t0, stt_start, stt_end, done, backend,
+        chars, lang.or(output.language), t0, stt_start, stt_end, done, backend,
     ))
 }
 

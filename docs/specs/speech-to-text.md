@@ -315,3 +315,10 @@ Hub/onboarding (model lifecycle):
 - [Turbo language tokens](https://huggingface.co/openai/whisper-large-v3-turbo/blob/main/generation_config.json) total 100, including Cantonese. Token support does not guarantee useful recognition.
 - [TinyASR files](https://huggingface.co/TelegramMessenger/TinyASR/tree/0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239/models) contain aliases and repeated languages. Count user choices, including two Kurdish and two Norwegian varieties, once each. Prefer standalone Bengali and Persian. Plain zh selects simplified Chinese, uz selects Latin and sr selects Cyrillic. Never fetch all packs at startup.
 - [Telegram comparison](https://dkaraush.github.io/tinyasr/benchmark.html) supplies the static snapshot in benchmarks.ts. Use FLEURS for 69 codes and Common Voice 17 for sq, tk, tt and ba. WER counts word edits and CER counts character edits per 100 reference units. The figures are benchmark references, not measurements on local quantizations. Compare within a language. Check that switching language updates the overall score too.
+
+## MIA Dev · model comparison
+
+Dev comparison keeps an independent warm runtime for each selected model.
+Additional runtimes load on first use and are released on selection changes,
+deletion or exit. Models must be downloaded explicitly. No recording is uploaded.
+With no extra model, preserve ordinary unlabeled dictation.
