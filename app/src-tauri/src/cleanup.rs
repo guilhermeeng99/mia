@@ -5,7 +5,9 @@
 //! **without ever inventing content**. Every stage is a pure function with
 //! `#[cfg(test)]` coverage. See `docs/specs/text-cleanup.md`.
 
+mod guess;
 mod pause;
+pub use guess::guess_lang;
 
 use std::sync::OnceLock;
 

@@ -10,7 +10,7 @@ use serde::Serialize;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum ModelFamily {
-    /// OpenAI Whisper on `whisper-server` (whisper.cpp) — the default engine.
+    /// OpenAI Whisper on `whisper-server` (whisper.cpp), the CPU build bundled with MIA.
     Whisper,
     /// Cohere Transcribe 2 on the CrispASR sidecar (`--backend cohere_v2`).
     Cohere,
@@ -145,35 +145,35 @@ const TINYASR_FILES: &[ModelFile] = &[
     },
 ];
 
-/// For *dictation* the default favours latency, so the list leads with `small`
-/// (speech-to-text.md §4). Cohere (ADR-012) and TinyASR (ADR-013) are opt-in.
+/// The recommended model leads: Cohere Nano, the best balance of accuracy, latency and size
+/// (speech-to-text.md §4). Retired ids are migrated in `settings.rs`.
 pub const MODELS: &[ModelDef] = &[
     ModelDef {
-        id: "small",
-        label: "Small",
-        family: ModelFamily::Whisper,
+        id: "cohere-transcribe-2-nano",
+        label: "Cohere Transcribe 2 Nano",
+        family: ModelFamily::Cohere,
         files: &[ModelFile {
-            file: "ggml-small.bin",
-            url: "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small.bin",
-            sha256: "1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b",
-            size_bytes: 487_601_967,
+            file: "cohere-transcribe-2-nano-q8_0.gguf",
+            url: "https://huggingface.co/cstr/cohere-transcribe-2.0-nano-GGUF/resolve/main/cohere-transcribe-2-nano-q8_0.gguf",
+            sha256: "190d17c4cc5eb57cea55d4b8dae41ec1c033c6f7e8a7bd1efcd526d0cc4e9037",
+            size_bytes: 504_498_240,
             gzip: None,
         }],
-        size_mb: 466,
+        size_mb: 481,
         recommended: true,
     },
     ModelDef {
-        id: "medium",
-        label: "Medium",
-        family: ModelFamily::Whisper,
+        id: "cohere-transcribe-2",
+        label: "Cohere Transcribe 2",
+        family: ModelFamily::Cohere,
         files: &[ModelFile {
-            file: "ggml-medium.bin",
-            url: "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-medium.bin",
-            sha256: "6c14d5adee5f86394037b4e4e8b59f1673b6cee10e3cf0b11bbdbee79c156208",
-            size_bytes: 1_533_763_059,
+            file: "cohere-transcribe-2-q8_0.gguf",
+            url: "https://huggingface.co/cstr/cohere-transcribe-2.0-GGUF/resolve/main/cohere-transcribe-2-q8_0.gguf",
+            sha256: "4f9e7fa9b5af1f4f993d6984f2218ffa38502a8578dc821f99aecefbea561820",
+            size_bytes: 2_313_732_064,
             gzip: None,
         }],
-        size_mb: 1500,
+        size_mb: 2207,
         recommended: false,
     },
     ModelDef {
@@ -188,48 +188,6 @@ pub const MODELS: &[ModelDef] = &[
             gzip: None,
         }],
         size_mb: 1600,
-        recommended: false,
-    },
-    ModelDef {
-        id: "large-v3",
-        label: "Large v3",
-        family: ModelFamily::Whisper,
-        files: &[ModelFile {
-            file: "ggml-large-v3.bin",
-            url: "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3.bin",
-            sha256: "64d182b440b98d5203c4f9bd541544d84c605196c4f7b845dfa11fb23594d1e2",
-            size_bytes: 3_095_033_483,
-            gzip: None,
-        }],
-        size_mb: 3100,
-        recommended: false,
-    },
-    ModelDef {
-        id: "cohere-transcribe-2-nano",
-        label: "Cohere Transcribe 2 Nano",
-        family: ModelFamily::Cohere,
-        files: &[ModelFile {
-            file: "cohere-transcribe-2-nano-q8_0.gguf",
-            url: "https://huggingface.co/cstr/cohere-transcribe-2.0-nano-GGUF/resolve/main/cohere-transcribe-2-nano-q8_0.gguf",
-            sha256: "190d17c4cc5eb57cea55d4b8dae41ec1c033c6f7e8a7bd1efcd526d0cc4e9037",
-            size_bytes: 504_498_240,
-            gzip: None,
-        }],
-        size_mb: 481,
-        recommended: false,
-    },
-    ModelDef {
-        id: "cohere-transcribe-2",
-        label: "Cohere Transcribe 2",
-        family: ModelFamily::Cohere,
-        files: &[ModelFile {
-            file: "cohere-transcribe-2-q8_0.gguf",
-            url: "https://huggingface.co/cstr/cohere-transcribe-2.0-GGUF/resolve/main/cohere-transcribe-2-q8_0.gguf",
-            sha256: "4f9e7fa9b5af1f4f993d6984f2218ffa38502a8578dc821f99aecefbea561820",
-            size_bytes: 2_313_732_064,
-            gzip: None,
-        }],
-        size_mb: 2207,
         recommended: false,
     },
     ModelDef {
@@ -324,17 +282,22 @@ mod tests {
 
     #[test]
     fn known_ids_resolve_and_unknown_do_not() {
-        let large = model_def("large-v3").unwrap();
+        let turbo = model_def("large-v3-turbo").unwrap();
         assert_eq!(
-            large.files[0].url,
-            "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3.bin"
+            turbo.files[0].url,
+            "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo.bin"
         );
-        assert_eq!(model_def("small").unwrap().files[0].file, "ggml-small.bin");
-        assert_eq!(
-            model_def("small").unwrap().files[0].sha256,
-            "1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b"
-        );
+        assert_eq!(turbo.files[0].file, "ggml-large-v3-turbo.bin");
         assert!(model_def("nope").is_none());
+    }
+
+    #[test]
+    fn the_catalog_holds_the_four_kept_models() {
+        let ids: Vec<_> = MODELS.iter().map(|m| m.id).collect();
+        assert_eq!(
+            ids,
+            ["cohere-transcribe-2-nano", "cohere-transcribe-2", "large-v3-turbo", "tinyasr"]
+        );
     }
 
     fn is_sha256(hash: &str) -> bool {
@@ -420,9 +383,9 @@ mod tests {
     }
 
     #[test]
-    fn small_is_the_only_recommended_model() {
+    fn cohere_nano_is_the_only_recommended_model() {
         let recommended: Vec<_> = MODELS.iter().filter(|m| m.recommended).map(|m| m.id).collect();
-        assert_eq!(recommended, vec!["small"]);
+        assert_eq!(recommended, vec!["cohere-transcribe-2-nano"]);
     }
 
     #[test]
@@ -438,7 +401,7 @@ mod tests {
 
     #[test]
     fn bias_reaches_every_engine_but_cohere() {
-        assert!(model_supports_bias("small"));
+        assert!(model_supports_bias("large-v3-turbo"));
         assert!(model_supports_bias("tinyasr"));
         assert!(!model_supports_bias("cohere-transcribe-2-nano"));
         assert!(!model_supports_bias("cohere-transcribe-2"));
@@ -455,7 +418,7 @@ mod tests {
 
     #[test]
     fn is_offered_matches_the_platform_rule() {
-        assert!(is_offered(model_def("small").unwrap()));
+        assert!(is_offered(model_def("large-v3-turbo").unwrap()));
         assert_eq!(
             is_offered(model_def("cohere-transcribe-2").unwrap()),
             cfg!(any(windows, all(target_os = "macos", target_arch = "aarch64")))

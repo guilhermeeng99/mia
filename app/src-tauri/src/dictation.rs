@@ -227,7 +227,7 @@ fn today_days() -> i64 {
     (crate::persist::now_secs() / 86_400) as i64
 }
 
-fn stt_lang(lang: DefaultLanguage) -> Option<String> {
+pub(crate) fn stt_lang(lang: DefaultLanguage) -> Option<String> {
     match lang {
         DefaultLanguage::Auto => None,
         DefaultLanguage::Pt => Some("pt".to_string()),
@@ -251,12 +251,13 @@ fn stt_lang(lang: DefaultLanguage) -> Option<String> {
 }
 
 /// The rule set for the cleanup: the pinned language, or with Automatic the one the
-/// engine detected in this utterance.
-fn cleanup_lang(lang: DefaultLanguage, detected: Option<&str>) -> crate::cleanup::Lang {
+/// engine detected in this utterance, or else the one the transcript itself shows.
+fn cleanup_lang(lang: DefaultLanguage, detected: Option<&str>, text: &str) -> crate::cleanup::Lang {
     match lang {
-        DefaultLanguage::Auto => {
-            detected.map_or(crate::cleanup::Lang::Other, crate::cleanup::lang_from_code)
-        }
+        DefaultLanguage::Auto => detected.map_or_else(
+            || crate::cleanup::guess_lang(text),
+            crate::cleanup::lang_from_code,
+        ),
         DefaultLanguage::Pt => crate::cleanup::Lang::PtBr,
         DefaultLanguage::En => crate::cleanup::Lang::En,
         _ => crate::cleanup::Lang::Other,
@@ -521,7 +522,7 @@ fn run_dictation_tail(
     );
 
     let opts = crate::app_styles::merge_cleanup(cleanup_options(&s.cleanup), style.as_ref());
-    let rules = cleanup_lang(lang_pref, heard.language.as_deref());
+    let rules = cleanup_lang(lang_pref, heard.language.as_deref(), &heard.text);
     let cleaned = crate::cleanup::clean(&heard.text, rules, &opts);
     let dicted = crate::dictionary::apply_dictionary(&cleaned, &entries, &dsettings);
     // Snippet expansion is gated by a master switch (settings.general.snippets_enabled).
@@ -767,11 +768,11 @@ mod tests {
     #[test]
     fn cleanup_lang_maps_each_language() {
         use crate::cleanup::Lang;
-        assert_eq!(cleanup_lang(DefaultLanguage::Pt, None), Lang::PtBr);
-        assert_eq!(cleanup_lang(DefaultLanguage::En, None), Lang::En);
-        assert_eq!(cleanup_lang(DefaultLanguage::Es, None), Lang::Other);
+        assert_eq!(cleanup_lang(DefaultLanguage::Pt, None, ""), Lang::PtBr);
+        assert_eq!(cleanup_lang(DefaultLanguage::En, None, ""), Lang::En);
+        assert_eq!(cleanup_lang(DefaultLanguage::Es, None, ""), Lang::Other);
         // A pinned language wins over whatever the reply says.
-        assert_eq!(cleanup_lang(DefaultLanguage::Pt, Some("english")), Lang::PtBr);
+        assert_eq!(cleanup_lang(DefaultLanguage::Pt, Some("english"), ""), Lang::PtBr);
     }
 
     // Regression: Automatic always got the language-agnostic rules, so the ums and the
@@ -779,10 +780,12 @@ mod tests {
     #[test]
     fn automatic_cleans_up_in_the_detected_language() {
         use crate::cleanup::Lang;
-        assert_eq!(cleanup_lang(DefaultLanguage::Auto, Some("portuguese")), Lang::PtBr);
-        assert_eq!(cleanup_lang(DefaultLanguage::Auto, Some("english")), Lang::En);
-        assert_eq!(cleanup_lang(DefaultLanguage::Auto, Some("spanish")), Lang::Other);
-        assert_eq!(cleanup_lang(DefaultLanguage::Auto, None), Lang::Other);
+        assert_eq!(cleanup_lang(DefaultLanguage::Auto, Some("portuguese"), ""), Lang::PtBr);
+        assert_eq!(cleanup_lang(DefaultLanguage::Auto, Some("english"), ""), Lang::En);
+        assert_eq!(cleanup_lang(DefaultLanguage::Auto, Some("spanish"), ""), Lang::Other);
+        assert_eq!(cleanup_lang(DefaultLanguage::Auto, None, ""), Lang::Other);
+        // Cohere names no language: the transcript decides.
+        assert_eq!(cleanup_lang(DefaultLanguage::Auto, None, "hello comma world"), Lang::En);
     }
 
     #[test]

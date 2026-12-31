@@ -44,7 +44,7 @@
   // CrispASR for Cohere; TinyASR is CPU only). Presentation only.
   let models = $state<WhisperModel[]>([]);
   let modelSettings = $state<ModelSettings | null>(null);
-  let activeModel = $state("small");
+  let activeModel = $state("");
   let warm = $state<WarmStatus | null>(null);
   let gpu = $state<GpuStatus | null>(null);
   let downloading = $state<string | null>(null);

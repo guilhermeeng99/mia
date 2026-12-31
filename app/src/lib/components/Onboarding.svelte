@@ -1,6 +1,7 @@
 <script lang="ts">
   import { Channel } from "@tauri-apps/api/core";
   import { onMount } from "svelte";
+  import { languageSupported } from "../activeModel";
   import { isMicPermissionDenied, openMicPrivacy, testMicrophone } from "../audio";
   import { formatAccelerator, getHotkey } from "../hotkey";
   import { i18n } from "../i18n";
@@ -22,7 +23,7 @@
   let { ondone }: { ondone: () => void } = $props();
 
   // The Model step mirrors the Hub: all registry models are offered with sizes so
-  // the user can pick (onboarding.md Rule 7), `small` is flagged `recommended` by the
+  // the user can pick (onboarding.md Rule 7), one is flagged `recommended` by the
   // engine, and the step is mandatory — there is no skip and "Concluir" stays disabled
   // until a model is on disk (Rule 6: dictation is impossible without one).
   let step = $state(0);
@@ -33,7 +34,8 @@
   let micDenied = $state(false);
   let models = $state<WhisperModel[]>([]);
   let modelSettings = $state<ModelSettings | null>(null);
-  let selectedModel = $state("small");
+  let selectedModel = $state("");
+  let dictationLanguage = $state("auto");
   let downloading = $state<string | null>(null);
   let cancellingDownload = $state<string | null>(null);
   let progress = $state(0);
@@ -51,6 +53,7 @@
       .then((s) => {
         modelSettings = s.model;
         selectedModel = s.model.model;
+        dictationLanguage = s.general.defaultLanguage;
       })
       .catch((e) => (error = String(e)));
     refreshModels().catch((e) => (error = String(e)));
@@ -113,6 +116,13 @@
     selectedModel = s.model.model;
   }
 
+  // Only models that can transcribe the pinned language, the selected one first: after an
+  // update retired the previous model, that is its successor.
+  const offeredModels = $derived(
+    models
+      .filter((m) => languageSupported(m, dictationLanguage))
+      .sort((a, b) => Number(b.id === selectedModel) - Number(a.id === selectedModel)),
+  );
   const hasSelectedModel = $derived(models.some((m) => m.id === selectedModel && m.downloaded));
 </script>
 
@@ -177,7 +187,7 @@
           {$i18n.onboarding.modelBody}
         </p>
         <ul class="mt-4 flex flex-col gap-3">
-          {#each models as model (model.id)}
+          {#each offeredModels as model (model.id)}
             <li class="flex items-center gap-3 rounded-card border-2 border-charcoal bg-canvas px-4 py-3">
               <div class="min-w-0 flex-1">
                 <div class="flex flex-wrap items-center gap-2">

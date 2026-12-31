@@ -60,8 +60,8 @@ utterance. The UI/IPC seam is the set of Rust **commands**; the UI renders contr
 typed wrapper, owning no dictation logic.
 
 **Outbound network.** The default dictation path is **fully offline**. The **only** outbound
-network use is (1) the **on-demand model download** from Hugging Face (Whisper / Silero weights,
-and the optional NVIDIA CUDA engine), Rust-side and user-initiated; and (2) the **updater's
+network use is (1) the **on-demand model download** from Hugging Face (speech model and Silero
+weights) and of the engines from GitHub Releases (CrispASR, optional NVIDIA CUDA), Rust-side and user-initiated; and (2) the **updater's
 startup version check** against GitHub Releases ([ADR-009](#adr-009-distribution--signed-in-app-auto-update)).
 Voice audio and transcripts never leave the machine.
 
@@ -140,6 +140,9 @@ for the active model registry/download/GPU contract.
 
 **Amendment (2026-12-08).** Whisper stays the default engine. Cohere Transcribe 2 is offered as an
 optional second engine through a CrispASR sidecar — see [ADR-012](#adr-012-cohere-transcribe-2-via-a-crispasr-sidecar-second-stt-engine).
+
+**Amendment (2026-12-31).** The default model is now Cohere Transcribe 2 Nano. The only Whisper model
+MIA offers is Large v3 Turbo; Whisper remains the engine for ~99 languages.
 
 ### ADR-004: Warm/resident STT for live dictation
 **Status:** Accepted · 2026-05-28
@@ -276,6 +279,10 @@ turns off whisper's temperature-fallback ladder — the server-side equivalent o
 stateless, so no transcript from a prior utterance is fed forward — the server-side equivalent of
 `--max-context 0`). The literal `--no-fallback` / `--max-context 0` flags are `whisper-cli` flags
 and are neither used nor needed with the `whisper-server` sidecar.
+
+**Amendment (2026-12-31).** The bundled CPU `whisper-server` build stays, for Large v3 Turbo, the only
+Whisper model offered. The default model (Cohere Transcribe 2 Nano) downloads its own engine
+([ADR-012](#adr-012-cohere-transcribe-2-via-a-crispasr-sidecar-second-stt-engine)).
 
 **Relation to Toolzy.** This **lifts Toolzy's ADR-010** transcription machinery
 (`transcription.rs`): the `MODELS` registry, `model_url`/`model_filename`, the `ureq` HF
@@ -429,6 +436,10 @@ mirrors whisper-server's.
 MLX, has no Windows/GGUF path, and its v2 support is unpublished. CrispASR's prebuilt server fits the
 existing sidecar machinery with no new crate and no build toolchain.
 
+**Amendment (2026-12-31).** Cohere Transcribe 2 Nano is now the default and recommended model, so
+"Whisper stays the default" above no longer holds. Where no CrispASR build is pinned, the default is
+Whisper Large v3 Turbo.
+
 **Consequences.**
 - ✅ Better accuracy for the same footprint. Measured on a Ryzen 7 5700X3D + RTX 4070 SUPER with
   pt-BR and English speech: the Nano transcribes ~16× faster than real time on CPU (~45× on GPU); the
@@ -472,6 +483,10 @@ default.
 
 **Why not a sidecar.** There is no upstream server to reuse, and the library is small, pure Rust and
 needs no build toolchain of its own.
+
+**Amendment (2026-12-31).** Whisper is no longer the default (Cohere Transcribe 2 Nano is, see
+[ADR-012](#adr-012-cohere-transcribe-2-via-a-crispasr-sidecar-second-stt-engine)), and Whisper `small`
+is no longer offered.
 
 **Consequences.**
 - ✅ The smallest model MIA offers: no engine download, ready in about a second or less. On an Apple

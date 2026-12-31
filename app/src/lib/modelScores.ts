@@ -30,28 +30,10 @@ interface ScoreFacts {
 }
 
 const FACTS: Record<string, ScoreFacts> = {
-  small: {
-    errorRate: 7.43,
-    speedGpu: 9.5,
-    speedCpu: 8,
-    speedMeasured: false,
-  },
-  medium: {
-    errorRate: 4.87,
-    speedGpu: 8,
-    speedCpu: 4,
-    speedMeasured: false,
-  },
   "large-v3-turbo": {
     errorRate: 3.9,
     speedGpu: 9,
     speedCpu: 4.5,
-    speedMeasured: false,
-  },
-  "large-v3": {
-    errorRate: 3.9,
-    speedGpu: 7,
-    speedCpu: 2,
     speedMeasured: false,
   },
   "cohere-transcribe-2-nano": {
@@ -77,9 +59,9 @@ const FACTS: Record<string, ScoreFacts> = {
 /** Whisper covers ~99 languages; the catalog reports `languages: null` for "any". */
 export const WHISPER_LANGUAGE_COUNT = 99;
 
-/** Lightness is 10 up to this download (Whisper Small). Fixed, so that adding a smaller model
- * does not lower every other model's score. */
-const REFERENCE_SIZE_MB = 466;
+/** Lightness is 10 up to this download (Cohere Nano, the recommended model). Fixed, so that a
+ * smaller model does not lower every other model's score. */
+const REFERENCE_SIZE_MB = 481;
 
 const WEIGHTS = { precision: 0.6, speed: 0.2, lightness: 0.2 } as const;
 

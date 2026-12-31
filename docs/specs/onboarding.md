@@ -1,14 +1,14 @@
 # Onboarding Feature Spec
 
-> **Status**: Phase 4 — first-run wizard implemented (`Onboarding.svelte`, build-verified): welcome → hotkey (shows the chord via `get_hotkey`) → mic test (`test_microphone`) → model download. The Model step lists **all four registry models with sizes** (`small` flagged "Recomendado"), mirrors the Hub, and persists the selected downloaded model to `settings.model.model`; it is **mandatory** — there is no skip and "Concluir" stays disabled until the active selected model is on disk (Rule 6/7). `App.svelte` shows the wizard only when onboarding hasn't been completed **and** the active selected model is not installed; "Concluir" persists `settings.general.onboarding_completed=true` (Rule 1/14) so MIA then boots straight to the Hub. The **permission-denied deep-link is now wired**: a denied mic capture is tagged by `classify_mic_error` (sentinel `mic-permission-denied:`) and the mic-test step surfaces an "Abrir configurações" button that launches `ms-settings:privacy-microphone` (the `open_mic_privacy` command). Live mic level meter during the test.
-> **Last updated**: 2026-06-05
+> **Status**: Phase 4 — first-run wizard implemented (`Onboarding.svelte`, build-verified): welcome → hotkey (shows the chord via `get_hotkey`) → mic test (`test_microphone`) → model download. The Model step lists **all four registry models with sizes** (`cohere-transcribe-2-nano` flagged "Recomendado"), mirrors the Hub, and persists the selected downloaded model to `settings.model.model`; it is **mandatory** — there is no skip and "Concluir" stays disabled until the active selected model is on disk (Rule 6/7). `App.svelte` shows the wizard only when onboarding hasn't been completed **and** the active selected model is not installed; "Concluir" persists `settings.general.onboarding_completed=true` (Rule 1/14) so MIA then boots straight to the Hub. The **permission-denied deep-link is now wired**: a denied mic capture is tagged by `classify_mic_error` (sentinel `mic-permission-denied:`) and the mic-test step surfaces an "Abrir configurações" button that launches `ms-settings:privacy-microphone` (the `open_mic_privacy` command). Live mic level meter during the test.
+> **Last updated**: 2026-12-31
 > **Coverage**: Sections 1-9 drafted.
 > **Environment**: desktop (Windows, native)
 
 First-run onboarding is the guided wizard MIA shows the very first time it launches (and on demand
 later from [settings.md](settings.md)). It walks the user from a cold install to a working dictation
 loop in four steps: welcome + privacy promise → set the push-to-talk hotkey → microphone test → pick &
-download the first Whisper model. When the wizard finishes, the
+download the first speech model. When the wizard finishes, the
 window closes and the app lives in the system tray, ready for global push-to-talk. Onboarding is the
 **front door** to the dictation pipeline (hotkey → capture → VAD → STT → cleanup → inject) — it does
 not run dictation itself, but it provisions and validates every prerequisite that pipeline needs. It
@@ -29,16 +29,17 @@ download-gate UX as the Hub model controls.
 - **MIA cannot grant the OS microphone permission for the user** — Windows owns that toggle. Onboarding
   *detects* the permission state and *guides* the user to the Windows Settings page; it never claims to
   flip it silently (ADR-001 — no hidden privileged behavior).
-- **Latency-friendly default model.** We pre-select **`small`** for the first download — the best
-  accuracy/latency trade for live dictation on a CPU build — and clearly label sizes/RAM so the user
-  can choose `medium` (slower, more accurate) or a larger model. The registry is
-  `small` / `medium` / `large-v3-turbo` / `large-v3` (there is no `base`); defaults and rationale live
-  in [speech-to-text.md](speech-to-text.md) (ADR-007).
+- **Latency-friendly default model.** We pre-select **`cohere-transcribe-2-nano`** for the first
+  download (the best balance of accuracy, latency and size) and clearly label sizes so the user can
+  choose `cohere-transcribe-2`, `large-v3-turbo` (~99 languages, dictionary bias) or `tinyasr`
+  (smallest). Where no CrispASR build is pinned, Cohere is not offered and the default is
+  `large-v3-turbo`; defaults and rationale live in [speech-to-text.md](speech-to-text.md) (ADR-007).
 - **GPU is an optional offer, never a blocker.** The NVIDIA CUDA engine step only appears if a GPU is
   detected (`nvcuda.dll` present); on no-GPU machines the step is skipped silently and MIA runs the
-  bundled CPU build (ADR-007).
+  CPU build (ADR-007).
 - **No account, no telemetry, no network beyond model/engine downloads.** The only outbound traffic
-  during onboarding is the Hugging Face model fetch and the optional CUDA engine fetch (ADR-001).
+  during onboarding is the Hugging Face model fetch, the CrispASR engine fetch that comes with a
+  Cohere model (the default), and the optional CUDA engine fetch (ADR-001).
 - **Re-runnable.** Onboarding is not a one-shot — it can be re-launched from
   [settings.md](settings.md) ("Re-run setup") and each step independently re-checks live state, so it
   doubles as a diagnostics/repair flow.
@@ -100,7 +101,7 @@ import { downloadWhisperModel, listWhisperModels } from "../stt";
 
 - The four shipped steps are **Welcome → Hotkey → Mic test → Model download** (labels in the component:
   "Bem-vindo", "Atalho", "Microfone", "Modelo"). `App.svelte` shows the wizard when the **active selected
-  Whisper model is not installed yet**. The Model step is **mandatory — there is no skip** (Rule 6):
+  model is not installed yet**. The Model step is **mandatory — there is no skip** (Rule 6):
   "Concluir" is disabled until the selected active model is on disk; only "Voltar" navigates away.
 - The hotkey step is **read-only**: it *displays* the current PTT chord via `get_hotkey` (the locked
   `Ctrl+Space` default — `DEFAULT_ACCEL` in `hotkey.rs`); the wizard does not yet record/rebind a chord.
@@ -110,14 +111,14 @@ import { downloadWhisperModel, listWhisperModels } from "../stt";
 - The model step reuses the existing **`stt.rs`** download surface (`list_whisper_models` /
   `download_whisper_model`) with its `.part`-rename + progress-`Channel` UX from
   [speech-to-text.md](speech-to-text.md) — no onboarding-specific download command. It now renders **all four
-  registry models with sizes** and per-row download (the same shape as the Hub), `small` flagged "Recomendado"
+  registry models with sizes** and per-row download (the same shape as the Hub), `cohere-transcribe-2-nano` flagged "Recomendado"
   (Rule 7); each row shows "Baixar" → "baixando… N%" → "✓ instalado".
 - **No TryIt-through-the-engine command exists.** The deeper onboarding-engine commands sketched above
   (lifecycle flag, `check_mic_permission`, `open_windows_mic_settings`, `detect_gpu` for an onboarding
   GPU step, `onboarding_try_dictation`) are **Phase-pending / out of scope** for the shipped wizard.
   The closest live equivalent of a "first dictation" is simply the real PTT path after the wizard closes
-  ([dictation.md](dictation.md)); a guided in-wizard TryIt pass and a persisted `onboardingCompleted`
-  flag are still pending (see the Status block and §9).
+  ([dictation.md](dictation.md)); a guided in-wizard TryIt pass is still pending (the `onboardingCompleted`
+  flag is already persisted by `App.svelte`; see the Status block and §9).
 
 > **Why no engine module.** Onboarding is pure provisioning UX that only needs to *display* the hotkey,
 > *probe* the mic, and *trigger* the model download — every one of those is already a registered command
@@ -129,16 +130,17 @@ import { downloadWhisperModel, listWhisperModels } from "../stt";
 ## 3. Business Rules
 
 > **Implemented vs designed.** The shipped Phase-4 wizard implements rules **2** (privacy promise), the
-> mic-test spirit of **3/5**, **6/7** (model is required, `small` recommended), and **8** (gated, streamed,
-> cancelable download) — all via existing commands (§2). First-launch detection (**1**, currently gated on
-> *model presence*, not a persisted flag), the GPU step (**13**), the in-wizard TryIt pass (**11/12**),
-> hotkey *rebinding* (**10**), and the `onboardingCompleted` persistence + idempotent `complete_onboarding`
-> (**14/15**) are the **designed flow** and remain **Phase-pending** (no engine module backs them yet).
+> mic-test spirit of **3/5**, **6/7** (model is required, `cohere-transcribe-2-nano` recommended), and **8** (gated, streamed,
+> cancelable download) — all via existing commands (§2). First-launch detection (**1**) uses the persisted
+> `onboardingCompleted` flag plus model presence. The GPU step (**13**), the in-wizard TryIt pass (**11/12**),
+> hotkey *rebinding* (**10**), and an idempotent `complete_onboarding` command (**14/15**) are the
+> **designed flow** and remain **Phase-pending** (no engine module backs them yet).
 
 1. **First-launch detection** — On startup, if config has no `onboardingCompleted=true` flag, MIA opens
    the onboarding window instead of going straight to the tray. With the flag set, MIA boots directly to
-   the tray. _(Shipped behavior gates on whether a Whisper model is installed; the persisted flag is
-   Phase-pending.)_
+   the tray. _(Shipped behavior: the wizard shows when the flag is off **and** the selected model is not
+   installed; with the model already installed, the UI sets the flag by itself. A settings upgrade from a
+   retired model turns the flag off again — [settings.md](settings.md) Rule 6.)_
 2. **Privacy promise on Welcome** — The Welcome step must visibly state that everything runs locally:
    no cloud, no account, no server, voice never leaves the device (ADR-001). Next is the only action.
 3. **Mic state is detected, never asserted** — `check_mic_permission` returns a best-effort `MicState`.
@@ -153,9 +155,11 @@ import { downloadWhisperModel, listWhisperModels } from "../stt";
 6. **The Model step is mandatory** — Next is disabled until the selected active model is `downloaded`.
    There is no skip. Downloading or choosing an installed model persists `settings.model.model` so the
    first dictation warms the same model the user selected. (Dictation is impossible without a model; ADR-007.)
-7. **`small` is pre-selected and labeled "Recommended"** — Each option shows download size and estimated
-   RAM. The user may switch to `medium`, `large-v3-turbo`, or `large-v3` (slower/more accurate) before
-   downloading (there is no `base` in the registry). Definitions live in [speech-to-text.md](speech-to-text.md).
+7. **`cohere-transcribe-2-nano` is pre-selected and labeled "Recommended"** — Each option shows its
+   download size. The user may switch to `cohere-transcribe-2`, `large-v3-turbo` or `tinyasr` before
+   downloading. A settings upgrade from a retired model pre-selects its successor instead. Definitions
+   live in [speech-to-text.md](speech-to-text.md).
+   The step lists only the models that transcribe the pinned dictation language, the selected one first (after a retired model is migrated, that is its successor).
 8. **Download is gated, streamed, resumable, and cancelable** — `download_model` streams
    `DownloadProgress` over a `Channel`, writes to a `.part` file, renames on success (Toolzy pattern),
    and is cancelable via `cancel_download`. A partial/interrupted download leaves no half-file registered
@@ -192,7 +196,7 @@ import { downloadWhisperModel, listWhisperModels } from "../stt";
 
 | Option | Type | Range / values | Default | Effect |
 |---|---|---|---|---|
-| `selectedModel` | enum | `small` / `medium` / `large-v3-turbo` / `large-v3` (per the `stt.rs` registry — there is no `base`) | `small` | Which Whisper model to download as the first model; accuracy↔latency↔RAM trade |
+| `selectedModel` | enum | `cohere-transcribe-2-nano` / `cohere-transcribe-2` / `large-v3-turbo` / `tinyasr` (per the `stt_catalog.rs` registry) | `cohere-transcribe-2-nano` (`large-v3-turbo` where Cohere is not offered) | Which speech model to download as the first model; accuracy↔latency↔size trade |
 | `inputDevice` | enum | enumerated cpal input devices | system default | Mic used for the TryIt step and later dictation |
 | `dictationHotkey` | chord | any valid `tauri-plugin-global-shortcut` chord | `Ctrl+Space` (locked `DEFAULT_ACCEL`; see [hotkeys.md](hotkeys.md)) | The global push-to-talk binding |
 | `useCudaEngine` | bool | true / false | `false` (offered only if GPU detected) | Use the downloaded NVIDIA CUDA engine vs. bundled CPU build |
@@ -284,7 +288,7 @@ Hotkey step: Idle(default prefilled) → Recording(capturing chord) → Bound(ch
 ## 8. Testing Checklist
 
 - **Rust** (`cargo test`, no I/O — pure helpers only):
-  - [ ] `MODELS` registry lookup + `recommended` flag (= `small`), `stt_catalog::model_def` (file + URL per model)
+  - [ ] `MODELS` registry lookup + `recommended` flag (= `cohere-transcribe-2-nano`), `stt_catalog::model_def` (file + URL per model)
   - [ ] size/RAM label formatter for each model size
   - [ ] `HotkeyChord` parse ↔ serialize round-trip; conflict-detection logic
   - [ ] `MicState` / `GpuInfo` mapping from probe inputs to UI states (Granted/Denied/Unknown/NoDevice)

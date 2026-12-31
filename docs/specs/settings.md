@@ -179,6 +179,15 @@ async fn install_update(channel: tauri::ipc::Channel<Progress>) -> Result<(), St
 6. **Schema migration.** On load, if `schemaVersion` is older than current, `migrate` upgrades the
    tree in memory and the next save writes the new version. Unknown future fields are preserved
    where possible, or dropped with a logged warning if the version is newer than the running app.
+   The upgrade also retires models MIA no longer offers (`replace_retired_model`, run by
+   `parse_settings` on every load): `medium` and `large-v3` become `large-v3-turbo`; `small` becomes
+   the default (`cohere-transcribe-2-nano`), or `large-v3-turbo` when a pinned dictation language (global, or forced by a
+   per-app rule while per-app styles are on) is
+   not one Cohere transcribes (`auto` counts as covered; where no CrispASR build is pinned the default
+   is already Turbo). A replaced selection also sets `general.onboardingCompleted=false`, so the
+   wizard reopens to offer the download; when the successor is already installed the UI marks it
+   completed by itself ([onboarding.md](onboarding.md) Rule 1). This is the one case where the
+   selected model may have no local file.
 7. **Interface language and dictation language are separate.** `general.uiLanguage` defaults to
    `system`, which follows the user's OS/browser locale when MIA has a matching UI pack; the user
    can pin it from the Hub. The default dictation language remains `auto`; pinning a dictation
@@ -250,7 +259,7 @@ transcription fidelity.
 ### Model / Engine
 | Option | Type | Range / values | Default | Effect |
 |---|---|---|---|---|
-| `model` | enum | entries from the `MODELS` registry (`small`, `medium`, `large-v3-turbo`, `large-v3` — there is no `base`) | `small` (CPU) | Which Whisper model the warm engine loads. Gates on download (rule 9). |
+| `model` | enum | entries from the `MODELS` registry (`cohere-transcribe-2-nano`, `cohere-transcribe-2`, `large-v3-turbo`, `tinyasr`) | `cohere-transcribe-2-nano` (`large-v3-turbo` where Cohere is not offered) | Which speech model the warm engine loads. Gates on download (rule 9). |
 | `engine` | enum | `cpu` \| `cuda` | `cpu` | Inference backend; `cuda` only selectable when detected + downloaded (rule 10). Swaps the warm model. |
 | `unloadOnIdle` | bool | — | `true` | Evict the warm model after idle to free RAM ([ADR-004](architecture.md#adr-004-warmresident-stt-for-live-dictation)). |
 
@@ -387,6 +396,7 @@ Update (About tab): Idle → Checking → UpToDate | UpdateAvailable → Downloa
   - [x] `apply_patch` merges only provided fields; absent fields unchanged.
   - [x] `validate` clamps/normalizes (unknown language → `auto`, invalid enum rejected).
   - [x] `migrate(json, from_version)` upgrades old shapes; preserves/handles unknown fields (v1 scope: missing `schemaVersion` + tolerant partial-group load).
+  - [x] retired model ids move to their successor and reopen onboarding; `small` goes to Turbo for a language Cohere lacks; offered models are left alone (rule 6).
   - [x] WPM and streak arithmetic in `stats.rs` (boundary days, zero-dictation, streak break/resume).
   - [ ] each `Err(String)` path string is the documented message — pending the `update_settings` side effects.
 - **Manual / runtime** (real Windows host, mic, model):

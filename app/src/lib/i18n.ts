@@ -109,7 +109,7 @@ const en = {
     test: "Test",
     listening: "Listening...",
     modelTitle: "Download the model",
-    modelBody: "Download a model once. Small is recommended.",
+    modelBody: "Download a model once. Cohere Transcribe 2 Nano is recommended.",
     selectedInUse: "in use",
   },
   overview: {
@@ -410,7 +410,7 @@ const pt: Messages = {
     test: "Testar",
     listening: "Ouvindo...",
     modelTitle: "Baixar o modelo",
-    modelBody: "Baixe um modelo uma única vez. Small é o recomendado.",
+    modelBody: "Baixe um modelo uma única vez. O Cohere Transcribe 2 Nano é o recomendado.",
     selectedInUse: "em uso",
   },
   overview: {
@@ -714,7 +714,7 @@ const es: Messages = {
     test: "Probar",
     listening: "Escuchando...",
     modelTitle: "Descargar el modelo",
-    modelBody: "Descarga un modelo una sola vez. Small es el recomendado.",
+    modelBody: "Descarga un modelo una sola vez. Cohere Transcribe 2 Nano es el recomendado.",
     selectedInUse: "en uso",
   },
   overview: {
@@ -1022,7 +1022,7 @@ const fr: Messages = {
     test: "Tester",
     listening: "Écoute...",
     modelTitle: "Télécharger le modèle",
-    modelBody: "Téléchargez un modèle une seule fois. Small est recommandé.",
+    modelBody: "Téléchargez un modèle une seule fois. Cohere Transcribe 2 Nano est recommandé.",
     selectedInUse: "utilisé",
   },
   overview: {
@@ -1335,7 +1335,7 @@ const de: Messages = {
     test: "Testen",
     listening: "Hört zu...",
     modelTitle: "Modell herunterladen",
-    modelBody: "Laden Sie ein Modell einmal herunter. Small wird empfohlen.",
+    modelBody: "Laden Sie ein Modell einmal herunter. Cohere Transcribe 2 Nano wird empfohlen.",
     selectedInUse: "in Verwendung",
   },
   overview: {
@@ -1639,7 +1639,7 @@ const it: Messages = {
     test: "Testa",
     listening: "In ascolto...",
     modelTitle: "Scarica il modello",
-    modelBody: "Scarica un modello una sola volta. Small è consigliato.",
+    modelBody: "Scarica un modello una sola volta. Cohere Transcribe 2 Nano è consigliato.",
     selectedInUse: "in uso",
   },
   overview: {
@@ -1943,7 +1943,7 @@ const ja: Messages = {
     test: "テスト",
     listening: "聞き取り中...",
     modelTitle: "モデルをダウンロード",
-    modelBody: "モデルは一度だけダウンロードします。Small がおすすめです。",
+    modelBody: "モデルは一度だけダウンロードします。Cohere Transcribe 2 Nano がおすすめです。",
     selectedInUse: "使用中",
   },
   overview: {
@@ -2239,7 +2239,7 @@ const zh: Messages = {
     test: "测试",
     listening: "正在聆听...",
     modelTitle: "下载模型",
-    modelBody: "模型只需下载一次。推荐 Small。",
+    modelBody: "模型只需下载一次。推荐 Cohere Transcribe 2 Nano。",
     selectedInUse: "使用中",
   },
   overview: {

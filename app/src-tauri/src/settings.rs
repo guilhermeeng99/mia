@@ -18,8 +18,12 @@ use tauri::{AppHandle, Manager, State};
 
 /// Bumped when the on-disk shape changes; `migrate` upgrades older files (Rule 6).
 pub const SCHEMA_VERSION: u32 = 2;
-/// Bundled small CPU model — the latency-first default (§4; see `speech-to-text.md`).
-const DEFAULT_MODEL_ID: &str = "small";
+/// Cohere Nano: the best balance of accuracy, latency and size (`speech-to-text.md` §4).
+/// Whisper Turbo where no CrispASR build is pinned (ADR-012).
+const DEFAULT_MODEL_ID: &str =
+    if crate::crispasr::SUPPORTED { "cohere-transcribe-2-nano" } else { WHISPER_MODEL_ID };
+/// The one Whisper model MIA still offers.
+const WHISPER_MODEL_ID: &str = "large-v3-turbo";
 /// Sentinel for "follow the OS default input device" (Rule 11).
 const DEFAULT_DEVICE: &str = "default";
 
@@ -364,6 +368,38 @@ fn migrate(mut value: serde_json::Value) -> serde_json::Value {
     value
 }
 
+/// Move a selection of a model MIA no longer offers to its successor (settings.md Rule 6).
+/// Medium and Large v3 go to Turbo: same engine, languages and dictionary bias. Small goes
+/// to the default, or to Turbo when a pinned language (global or per app) is one Cohere
+/// cannot transcribe.
+/// The successor may not be on disk yet, so onboarding reopens to offer the download;
+/// the UI closes it by itself when the model is already there (onboarding.md Rule 1).
+fn replace_retired_model(mut s: Settings) -> Settings {
+    let successor = match s.model.model.as_str() {
+        "medium" | "large-v3" => WHISPER_MODEL_ID,
+        "small" if pinned_languages(&s).into_iter().all(default_model_covers) => DEFAULT_MODEL_ID,
+        "small" => WHISPER_MODEL_ID,
+        _ => return s,
+    };
+    s.model.model = successor.to_string();
+    s.general.onboarding_completed = false;
+    s
+}
+
+/// The global dictation language and, with per-app styles on, every one a rule forces.
+fn pinned_languages(s: &Settings) -> Vec<DefaultLanguage> {
+    let rules = s.per_app.styles.iter().filter(|_| s.per_app.enabled);
+    std::iter::once(s.general.default_language).chain(rules.filter_map(|r| r.language)).collect()
+}
+
+fn default_model_covers(language: DefaultLanguage) -> bool {
+    let Some(model) = crate::stt_catalog::model_def(DEFAULT_MODEL_ID) else {
+        return false;
+    };
+    let code = crate::dictation::stt_lang(language);
+    crate::stt_catalog::checked_language(model.family, code.as_deref()).is_ok()
+}
+
 /// Parse raw `settings.json` text → migrate → deserialize (missing groups default)
 /// → validate. Pure; the loader maps an `Err` here to the corrupt-file path (Rule 5).
 pub fn parse_settings(raw: &str) -> Result<Settings, String> {
@@ -372,7 +408,7 @@ pub fn parse_settings(raw: &str) -> Result<Settings, String> {
     let migrated = migrate(value);
     let parsed: Settings =
         serde_json::from_value(migrated).map_err(|e| format!("settings shape error: {e}"))?;
-    Ok(validate(parsed))
+    Ok(validate(replace_retired_model(parsed)))
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -571,7 +607,7 @@ mod tests {
         assert!(s.general.dictation_enabled);
         assert!(!s.general.launch_at_login);
         assert_eq!(s.hotkey.accelerator, crate::hotkey::DEFAULT_ACCEL);
-        assert_eq!(s.model.model, "small");
+        assert_eq!(s.model.model, DEFAULT_MODEL_ID);
         assert_eq!(s.model.engine, Engine::Cpu);
         assert!(!s.model.unload_on_idle);
         assert_eq!(s.audio.input_device, "default");
@@ -631,7 +667,67 @@ mod tests {
         let v = validate(s);
         assert_eq!(v.hotkey.accelerator, crate::hotkey::DEFAULT_ACCEL);
         assert_eq!(v.audio.input_device, "default");
-        assert_eq!(v.model.model, "small");
+        assert_eq!(v.model.model, DEFAULT_MODEL_ID);
+    }
+
+    #[test]
+    fn default_model_is_the_recommended_one() {
+        let model = crate::stt_catalog::model_def(DEFAULT_MODEL_ID).unwrap();
+        assert!(crate::stt_catalog::is_offered(model));
+        assert_eq!(model.recommended, crate::crispasr::SUPPORTED);
+        assert!(crate::stt_catalog::model_def(WHISPER_MODEL_ID).is_some());
+    }
+
+    fn parsed_with(model: &str, language: &str) -> Settings {
+        let raw = serde_json::json!({
+            "general": { "defaultLanguage": language, "onboardingCompleted": true },
+            "model": { "model": model },
+        });
+        parse_settings(&raw.to_string()).unwrap()
+    }
+
+    #[test]
+    fn retired_models_move_to_their_successor_and_reopen_onboarding() {
+        for (old, new) in [
+            ("small", DEFAULT_MODEL_ID),
+            ("medium", WHISPER_MODEL_ID),
+            ("large-v3", WHISPER_MODEL_ID),
+        ] {
+            let s = parsed_with(old, "pt");
+            assert_eq!(s.model.model, new, "{old}");
+            assert!(!s.general.onboarding_completed, "{old}");
+        }
+    }
+
+    #[test]
+    fn small_moves_to_whisper_for_a_language_cohere_lacks() {
+        assert_eq!(parsed_with("small", "ru").model.model, WHISPER_MODEL_ID);
+        assert_eq!(parsed_with("small", "auto").model.model, DEFAULT_MODEL_ID);
+    }
+
+    #[test]
+    fn a_per_app_language_cohere_lacks_also_sends_small_to_whisper() {
+        use crate::app_styles::AppStyle;
+        let mut s = Settings::default();
+        s.model.model = "small".to_string();
+        let rule = AppStyle {
+            match_exe: "telegram".to_string(),
+            language: Some(DefaultLanguage::Ru),
+            ..Default::default()
+        };
+        s.per_app.styles = vec![rule];
+        assert_eq!(replace_retired_model(s.clone()).model.model, DEFAULT_MODEL_ID); // rules off
+        s.per_app.enabled = true;
+        assert_eq!(replace_retired_model(s).model.model, WHISPER_MODEL_ID);
+    }
+
+    #[test]
+    fn kept_models_are_left_alone() {
+        for model in crate::stt_catalog::MODELS {
+            let s = parsed_with(model.id, "pt");
+            assert_eq!(s.model.model, model.id);
+            assert!(s.general.onboarding_completed, "{}", model.id);
+        }
     }
 
     #[test]

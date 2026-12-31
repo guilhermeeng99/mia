@@ -967,7 +967,7 @@ fn engine_ready(readiness: Readiness, port: u16) -> bool {
 /// Block until the engine on `port` can serve, or time out.
 ///
 /// Polls the child too: a mis-linked server dies in milliseconds, so waiting out the
-/// full warm timeout (up to 5 min on `large-v3`) would bury the real cause.
+/// full warm timeout (up to 5 min on `cohere-transcribe-2`) would bury the real cause.
 fn wait_for_server(child: &mut Child, port: u16, readiness: Readiness, timeout: Duration) -> Result<(), String> {
     let deadline = Instant::now() + timeout;
     while Instant::now() < deadline {
@@ -984,8 +984,7 @@ fn wait_for_server(child: &mut Child, port: u16, readiness: Readiness, timeout: 
 
 fn warm_timeout(model: &str) -> Duration {
     match model {
-        "large-v3" => Duration::from_secs(300),
-        "large-v3-turbo" | "medium" => Duration::from_secs(180),
+        "large-v3-turbo" => Duration::from_secs(180),
         _ => Duration::from_secs(90),
     }
 }
@@ -1491,7 +1490,7 @@ mod tests {
         let dir = temp_dir("valid");
         // No files at all: never downloaded, whatever the engine state.
         assert!(!valid_downloaded_model(&dir, "cohere-transcribe-2-nano", true));
-        assert!(!valid_downloaded_model(&dir, "small", true));
+        assert!(!valid_downloaded_model(&dir, "large-v3-turbo", true));
         assert!(!valid_downloaded_model(&dir, "tinyasr", false));
         assert!(!valid_downloaded_model(&dir, "unknown-id", true));
         std::fs::remove_dir_all(&dir).unwrap();

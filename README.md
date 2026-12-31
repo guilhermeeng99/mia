@@ -11,7 +11,7 @@ Everything runs locally. No cloud account, no speech server, and no voice data l
 ## Features
 
 - Global push-to-talk hotkey.
-- Local transcription with Whisper.
+- Local transcription with Cohere Transcribe 2 (default), Whisper Large v3 Turbo or TinyASR.
 - Multiple dictation languages.
 - Interface localization with system-language default.
 - Text cleanup for filler words, spoken punctuation, casing, and spacing.
@@ -56,7 +56,7 @@ Default hotkey: **Option + Space** (Ctrl + Space switches input sources on macOS
 ### Everywhere
 
 - A microphone.
-- Disk space for the Whisper model, downloaded on first use.
+- Disk space for the speech model, downloaded on first use.
 
 ## Development
 
@@ -109,7 +109,7 @@ The repository currently uses a self-signed certificate (`MIA Self-Signed Code S
 - Tauri 2 + Rust
 - Svelte 5 + Vite + TypeScript
 - whisper.cpp (CPU / CUDA on Windows, Metal on macOS)
-- CrispASR for the optional Cohere Transcribe 2 models (CPU / CUDA on Windows, Metal on macOS)
+- CrispASR for the Cohere Transcribe 2 models (CPU / CUDA on Windows, Metal on macOS)
 - TinyASR, in process, for the optional ~68 MB model (CPU)
 - cpal audio capture
 - Silero VAD
@@ -117,7 +117,7 @@ The repository currently uses a self-signed certificate (`MIA Self-Signed Code S
 
 ## Privacy
 
-MIA processes audio locally. The only network access is for downloading models, downloading the optional CUDA engine, checking signed updates, and opening project links.
+MIA processes audio locally. The only network access is for downloading models and speech engines (including the optional CUDA ones), checking signed updates, and opening project links.
 
 ## Docs
 
