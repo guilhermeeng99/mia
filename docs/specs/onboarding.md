@@ -332,7 +332,13 @@ Hotkey step: Idle(default prefilled) → Recording(capturing chord) → Bound(ch
    reveals setup without arming a toggle, microphone, HUD or transcription.
 3. Only the user can authorize. Request undetermined audio access via AVFoundation,
    otherwise open the microphone pane. For Accessibility open its pane with a
-   movable floating guide. Drag the running app bundle into the list if absent.
+   floating guide anchored to the bottom of the Settings detail pane via public
+   window bounds. Drag the running app row into the list if absent. Hide the row
+   during the drag, restore on cancellation and yield to authentication after a drop.
+   Show a switch hint for denied microphone access. Return to setup when authorized.
+   The dialog opens on missing access or blocked capture, orders Accessibility
+   before Microphone, and offers the current shortcut after both grants. Dismissal
+   leaves a persistent setup action until ready.
    Close on confirmed trust, manual dismissal or timeout. Never infer trust from a drop.
 4. Commands return Result with the live snapshot or guide launch result. Test first
    run, denial, regrant, revocation, both hotkey modes, duplicate clicks and distinct

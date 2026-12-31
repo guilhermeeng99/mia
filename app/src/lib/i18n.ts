@@ -16,9 +16,9 @@ const en = {
     allow: "Allow",
     configure: "Configure",
     granted: "Allowed",
-    guideTitle: "Enable Accessibility",
-    guideHelp:
-      "If the app is missing, drag this icon into the list. Turn on the switch next to the app.",
+    intro: "Allow both permissions to dictate on this Mac.",
+    guideHelp: "Drag {app} into the list above or turn it on.",
+    micGuide: "Turn on {app} in the list above.",
   },
   generic: {
     add: "Add",
@@ -341,9 +341,9 @@ const pt: Messages = {
     allow: "Permitir",
     configure: "Configurar",
     granted: "Permitido",
-    guideTitle: "Ative a Acessibilidade",
-    guideHelp:
-      "Se o app não estiver na lista, arraste este ícone para lá. Ative a chave ao lado do aplicativo.",
+    intro: "Permita os dois acessos para ditar neste Mac.",
+    guideHelp: "Arraste o {app} para a lista acima ou ative a chave.",
+    micGuide: "Ative a chave do {app} na lista acima.",
   },
   generic: {
     add: "Adicionar",
@@ -667,9 +667,9 @@ const es: Messages = {
     allow: "Permitir",
     configure: "Configurar",
     granted: "Permitido",
-    guideTitle: "Activa Accesibilidad",
-    guideHelp:
-      "Si falta la aplicación, arrastra este icono a la lista. Activa el interruptor junto a la aplicación.",
+    intro: "Permite ambos accesos para dictar en este Mac.",
+    guideHelp: "Arrastra {app} a la lista de arriba o actívalo.",
+    micGuide: "Activa {app} en la lista de arriba.",
   },
   generic: {
     ...en.generic,
@@ -1001,9 +1001,9 @@ const fr: Messages = {
     allow: "Autoriser",
     configure: "Configurer",
     granted: "Autorisé",
-    guideTitle: "Activer l’accessibilité",
-    guideHelp:
-      "Si l’app est absente, faites glisser son icône dans la liste. Activez ensuite son interrupteur.",
+    intro: "Autorisez les deux accès pour dicter sur ce Mac.",
+    guideHelp: "Glissez {app} dans la liste ci-dessus ou activez-le.",
+    micGuide: "Activez {app} dans la liste ci-dessus.",
   },
   generic: {
     ...es.generic,
@@ -1335,9 +1335,9 @@ const de: Messages = {
     allow: "Erlauben",
     configure: "Einrichten",
     granted: "Erlaubt",
-    guideTitle: "Bedienungshilfen aktivieren",
-    guideHelp:
-      "Fehlt die App, ziehe dieses Symbol in die Liste. Aktiviere den Schalter neben der App.",
+    intro: "Erlaube beide Zugriffe zum Diktieren auf diesem Mac.",
+    guideHelp: "Ziehe {app} in die Liste oben oder aktiviere die App.",
+    micGuide: "Aktiviere {app} in der Liste oben.",
   },
   generic: {
     ...fr.generic,
@@ -1666,9 +1666,9 @@ const it: Messages = {
     allow: "Consenti",
     configure: "Configura",
     granted: "Consentito",
-    guideTitle: "Attiva Accessibilità",
-    guideHelp:
-      "Se l’app non è presente, trascina questa icona nell’elenco. Attiva l’interruttore accanto all’app.",
+    intro: "Consenti entrambi gli accessi per dettare su questo Mac.",
+    guideHelp: "Trascina {app} nell’elenco sopra o attiva l’app.",
+    micGuide: "Attiva {app} nell’elenco sopra.",
   },
   generic: {
     ...fr.generic,
@@ -1994,9 +1994,9 @@ const ja: Messages = {
     allow: "許可",
     configure: "設定",
     granted: "許可済み",
-    guideTitle: "アクセシビリティを有効にする",
-    guideHelp:
-      "アプリがない場合はこのアイコンをリストにドラッグし、アプリの横のスイッチをオンにしてください。",
+    intro: "このMacで音声入力するには両方を許可してください。",
+    guideHelp: "{app}を上のリストにドラッグするか、有効にしてください。",
+    micGuide: "上のリストで{app}を有効にしてください。",
   },
   generic: {
     add: "追加",
@@ -2315,8 +2315,9 @@ const zh: Messages = {
     allow: "允许",
     configure: "设置",
     granted: "已允许",
-    guideTitle: "启用辅助功能",
-    guideHelp: "如果列表中没有此应用，请将该图标拖入列表，然后打开应用旁的开关。",
+    intro: "请允许这两项权限以在此 Mac 上听写。",
+    guideHelp: "将 {app} 拖入上方列表或打开开关。",
+    micGuide: "请在上方列表中启用 {app}。",
   },
   generic: {
     add: "添加",

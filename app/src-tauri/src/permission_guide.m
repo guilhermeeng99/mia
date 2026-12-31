@@ -13,28 +13,35 @@ static BOOL openPrivacy(NSString *pane) {
     return [NSWorkspace.sharedWorkspace openURL:[NSURL URLWithString:link]];
 }
 
-bool mia_configure_mic(void) {
-    if (mia_mic_authorized()) return true;
-    if ([AVCaptureDevice authorizationStatusForMediaType:AVMediaTypeAudio] != AVAuthorizationStatusNotDetermined)
-        return openPrivacy(@"Privacy_Microphone");
-    [AVCaptureDevice requestAccessForMediaType:AVMediaTypeAudio completionHandler:^(BOOL granted) {
-        // The Hub re-reads authorization on focus and while setup is visible.
-        (void)granted;
-    }];
-    return true;
+static NSPanel *guide;
+static NSTimer *monitor;
+static BOOL dropped;
+
+static void finishGuide(BOOL returnToApp) {
+    [monitor invalidate];
+    monitor = nil;
+    [guide close];
+    guide = nil;
+    if (returnToApp) {
+        [NSRunningApplication.currentApplication activateWithOptions:NSApplicationActivateAllWindows];
+    }
 }
 
-@interface MIABundleIcon : NSImageView <NSDraggingSource>
+@interface MIABundleRow : NSView <NSDraggingSource>
 @end
 
-@implementation MIABundleIcon
+@implementation MIABundleRow
 - (BOOL)acceptsFirstMouse:(NSEvent *)event { return YES; }
-- (BOOL)mouseDownCanMoveWindow { return NO; }
-- (void)mouseDown:(NSEvent *)event { /* Wait for a real drag. */ }
+- (NSView *)hitTest:(NSPoint)point { return [super hitTest:point] ? self : nil; }
+- (void)mouseDown:(NSEvent *)event {}
 - (void)mouseDragged:(NSEvent *)event {
     NSURL *bundle = NSBundle.mainBundle.bundleURL;
     NSDraggingItem *item = [[NSDraggingItem alloc] initWithPasteboardWriter:bundle];
-    [item setDraggingFrame:self.bounds contents:self.image];
+    NSBitmapImageRep *rep = [self bitmapImageRepForCachingDisplayInRect:self.bounds];
+    [self cacheDisplayInRect:self.bounds toBitmapImageRep:rep];
+    NSImage *image = [[NSImage alloc] initWithSize:self.bounds.size];
+    [image addRepresentation:rep];
+    [item setDraggingFrame:self.bounds contents:image];
     [self beginDraggingSessionWithItems:@[item] event:event source:self];
 }
 - (NSDragOperation)draggingSession:(NSDraggingSession *)session
@@ -42,74 +49,169 @@ bool mia_configure_mic(void) {
     return context == NSDraggingContextOutsideApplication
         ? NSDragOperationCopy | NSDragOperationLink | NSDragOperationGeneric : NSDragOperationNone;
 }
-- (void)resetCursorRects {
-    [self addCursorRect:self.bounds cursor:NSCursor.openHandCursor];
+- (void)draggingSession:(NSDraggingSession *)session willBeginAtPoint:(NSPoint)point {
+    self.alphaValue = 0;
 }
+- (void)draggingSession:(NSDraggingSession *)session endedAtPoint:(NSPoint)point
+              operation:(NSDragOperation)operation {
+    self.alphaValue = 1;
+    if (operation != NSDragOperationNone && self.window == guide) {
+        dropped = YES;
+        [guide orderOut:nil];
+    }
+}
+- (void)resetCursorRects { [self addCursorRect:self.bounds cursor:NSCursor.openHandCursor]; }
 @end
 
-static NSPanel *guide;
-static NSTimer *monitor;
+@interface MIAGuide : NSPanel
+@end
+@implementation MIAGuide
+- (void)goBack:(id)sender { finishGuide(YES); }
+@end
 
-static void addText(NSView *view, NSString *text, NSRect frame, CGFloat size, CGFloat weight) {
+// Only inspect geometry. Window titles and pixels are unnecessary and unavailable
+// before authorization. Quartz uses the top of the primary screen as its origin.
+static NSRect settingsFrame(pid_t pid) {
+    NSArray *windows = CFBridgingRelease(CGWindowListCopyWindowInfo(
+        kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements, kCGNullWindowID));
+    for (NSDictionary *info in windows) {
+        if ([info[(id)kCGWindowOwnerPID] intValue] != pid || [info[(id)kCGWindowLayer] intValue]) continue;
+        CGRect rect;
+        if (!CGRectMakeWithDictionaryRepresentation((__bridge CFDictionaryRef)info[(id)kCGWindowBounds], &rect)) continue;
+        if (rect.size.width < 500 || rect.size.height < 300) continue;
+        rect.origin.y = NSMaxY(NSScreen.screens.firstObject.frame) - CGRectGetMaxY(rect);
+        return rect;
+    }
+    return NSZeroRect;
+}
+
+static NSRect guideFrame(NSRect settings, BOOL access) {
+    CGFloat width = MIN(530, NSWidth(settings) - 260);
+    return NSMakeRect(NSMaxX(settings)-width-16, NSMinY(settings)+20, width, access ? 108 : 64);
+}
+
+static void addText(NSView *view, NSString *text, NSRect frame, CGFloat weight) {
     NSTextField *label = [NSTextField wrappingLabelWithString:text];
+    label.font = [NSFont systemFontOfSize:13 weight:weight];
+    label.textColor = NSColor.labelColor;
+    CGFloat height = MIN(NSHeight(frame), [label sizeThatFits:frame.size].height);
+    frame.origin.y += floor((NSHeight(frame)-height)/2);
+    frame.size.height = height;
     label.frame = frame;
-    label.alignment = NSTextAlignmentCenter;
-    label.font = [NSFont systemFontOfSize:size weight:weight];
-    label.textColor = [NSColor colorWithWhite:0.13 alpha:1];
+    label.autoresizingMask = NSViewWidthSizable;
     [view addSubview:label];
 }
 
-static NSPanel *makeGuide(NSString *title) {
-    NSRect screen = (NSApp.mainWindow.screen ?: NSScreen.mainScreen).visibleFrame;
-    NSRect frame = NSMakeRect(NSMaxX(screen)-336, NSMidY(screen)-133, 320, 266);
-    NSPanel *panel = [[NSPanel alloc] initWithContentRect:frame
-        styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskNonactivatingPanel
+static void addRow(NSView *view, NSString *name, NSURL *url) {
+    NSView *slot = [[NSView alloc] initWithFrame:NSMakeRect(54,14,NSWidth(view.bounds)-68,42)];
+    slot.autoresizingMask = NSViewWidthSizable;
+    slot.wantsLayer = YES;
+    slot.layer.cornerRadius = 9;
+    slot.layer.borderWidth = 1;
+    slot.layer.borderColor = [NSColor colorWithWhite:1 alpha:0.14].CGColor;
+    slot.layer.backgroundColor = [NSColor colorWithWhite:0 alpha:0.15].CGColor;
+    [view addSubview:slot];
+    MIABundleRow *row = [[MIABundleRow alloc] initWithFrame:slot.bounds];
+    row.autoresizingMask = NSViewWidthSizable;
+    NSImageView *icon = [NSImageView imageViewWithImage:[NSWorkspace.sharedWorkspace iconForFile:url.path]];
+    icon.frame = NSMakeRect(7,6,30,30);
+    [row addSubview:icon];
+    addText(row,name,NSMakeRect(44,0,NSWidth(row.bounds)-50,42),NSFontWeightMedium);
+    [slot addSubview:row];
+}
+
+static NSPanel *makeGuide(NSRect frame, BOOL access, NSString *help, NSString *back) {
+    MIAGuide *panel = [[MIAGuide alloc] initWithContentRect:frame
+        styleMask:NSWindowStyleMaskBorderless | NSWindowStyleMaskNonactivatingPanel
         backing:NSBackingStoreBuffered defer:NO];
-    panel.title = title;
-    panel.titlebarAppearsTransparent = YES;
     panel.releasedWhenClosed = NO;
     panel.hidesOnDeactivate = NO;
-    panel.movableByWindowBackground = YES;
     panel.level = NSFloatingWindowLevel;
     panel.collectionBehavior = NSWindowCollectionBehaviorCanJoinAllSpaces | NSWindowCollectionBehaviorFullScreenAuxiliary;
-    panel.backgroundColor = [NSColor colorWithSRGBRed:1 green:0.94 blue:0.91 alpha:1];
-    panel.appearance = [NSAppearance appearanceNamed:NSAppearanceNameAqua];
+    panel.backgroundColor = NSColor.clearColor;
+    panel.opaque = NO;
+    panel.hasShadow = YES;
+    panel.appearance = [NSAppearance appearanceNamed:NSAppearanceNameDarkAqua];
+    NSVisualEffectView *view = [[NSVisualEffectView alloc] initWithFrame:panel.contentView.bounds];
+    view.material = NSVisualEffectMaterialPopover;
+    view.state = NSVisualEffectStateActive;
+    view.wantsLayer = YES;
+    view.layer.cornerRadius = 17;
+    view.layer.masksToBounds = YES;
+    panel.contentView = view;
+    NSButton *button = [NSButton buttonWithTitle:@"‹" target:panel action:@selector(goBack:)];
+    button.bezelStyle = NSBezelStyleCircular;
+    button.toolTip = back;
+    button.accessibilityLabel = back;
+    button.frame = NSMakeRect(12,16,32,32);
+    [view addSubview:button];
+    CGFloat y = access ? 60 : 10;
+    NSImageView *arrow = [[NSImageView alloc] initWithFrame:NSMakeRect(59,y+6,30,32)];
+    NSImage *symbol = [[NSImage alloc] initWithSize:NSMakeSize(30,32)];
+    [symbol lockFocus];
+    [@"⬆︎" drawAtPoint:NSZeroPoint withAttributes:@{NSFontAttributeName:[NSFont boldSystemFontOfSize:28],
+        NSForegroundColorAttributeName:NSColor.systemBlueColor}];
+    [symbol unlockFocus];
+    arrow.image = symbol;
+    arrow.imageScaling = NSImageScaleProportionallyUpOrDown;
+    arrow.contentTintColor = NSColor.systemBlueColor;
+    [view addSubview:arrow];
+    NSURL *url = NSBundle.mainBundle.bundleURL;
+    NSString *name = url.lastPathComponent.stringByDeletingPathExtension;
+    addText(view,[help stringByReplacingOccurrencesOfString:@"{app}" withString:name],
+            NSMakeRect(96,y,NSWidth(frame)-108,44),NSFontWeightRegular);
+    if (access) addRow(view,name,url);
     return panel;
 }
 
-static void populateGuide(NSView *view, NSString *help) {
-    NSURL *url = NSBundle.mainBundle.bundleURL;
-    NSString *name = url.lastPathComponent.stringByDeletingPathExtension;
-    addText(view,help,NSMakeRect(18,152,284,104),16,NSFontWeightMedium);
-    MIABundleIcon *icon = [[MIABundleIcon alloc] initWithFrame:NSMakeRect(108,45,104,104)];
-    icon.image = [NSWorkspace.sharedWorkspace iconForFile:url.path];
-    icon.imageScaling = NSImageScaleProportionallyUpOrDown;
-    icon.accessibilityLabel = name;
-    [view addSubview:icon];
-    addText(view,name,NSMakeRect(12,10,296,30),18,NSFontWeightBold);
-}
-
-static void monitorGuide(void) {
-    [monitor invalidate];
+static void followSettings(BOOL access, NSString *help, NSString *back) {
+    finishGuide(NO);
+    dropped = NO;
     NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:180];
-    monitor = [NSTimer scheduledTimerWithTimeInterval:0.6 repeats:YES block:^(NSTimer *timer) {
-        if (guide.visible && !AXIsProcessTrusted() && deadline.timeIntervalSinceNow > 0) return;
-        [timer invalidate];
-        [guide close];
-        guide = nil;
-        monitor = nil;
+    __block BOOL seen = NO;
+    monitor = [NSTimer timerWithTimeInterval:0.15 repeats:YES block:^(NSTimer *timer) {
+        (void)timer;
+        NSRunningApplication *front = NSWorkspace.sharedWorkspace.frontmostApplication;
+        BOOL settings = [front.bundleIdentifier isEqualToString:@"com.apple.systempreferences"];
+        BOOL ready = access ? AXIsProcessTrusted() : mia_mic_authorized();
+        if (ready || deadline.timeIntervalSinceNow <= 0 || (seen && front.processIdentifier == NSProcessInfo.processInfo.processIdentifier)) {
+            finishGuide(ready && settings);
+            return;
+        }
+        if (!settings || dropped) { [guide orderOut:nil]; return; }
+        NSRect bounds = settingsFrame(front.processIdentifier);
+        if (NSIsEmptyRect(bounds)) { [guide orderOut:nil]; return; }
+        seen = YES;
+        NSRect frame = guideFrame(bounds,access);
+        if (!guide || NSWidth(guide.frame) != NSWidth(frame)) {
+            [guide close];
+            guide = makeGuide(frame,access,help,back);
+        }
+        if (!NSEqualRects(guide.frame,frame)) [guide setFrame:frame display:YES];
+        if (!guide.visible) [guide orderFrontRegardless];
     }];
+    [NSRunLoop.mainRunLoop addTimer:monitor forMode:NSRunLoopCommonModes];
 }
 
-bool mia_guide_accessibility(const char *title, const char *help) {
+bool mia_guide_accessibility(const char *back, const char *help) {
     if (![NSThread isMainThread]) return false;
     if (AXIsProcessTrusted()) return true;
     if (!openPrivacy(@"Privacy_Accessibility")) return false;
-    if (![NSBundle.mainBundle.bundleURL.pathExtension isEqualToString:@"app"]) return true;
-    [guide close];
-    guide = makeGuide([NSString stringWithUTF8String:title]);
-    populateGuide(guide.contentView, [NSString stringWithUTF8String:help]);
-    [guide orderFrontRegardless];
-    monitorGuide();
+    if ([NSBundle.mainBundle.bundleURL.pathExtension isEqualToString:@"app"])
+        followSettings(YES,@(help),@(back));
+    return true;
+}
+
+bool mia_configure_mic(const char *back, const char *help) {
+    if (![NSThread isMainThread]) return false;
+    if (mia_mic_authorized()) return true;
+    if ([AVCaptureDevice authorizationStatusForMediaType:AVMediaTypeAudio] == AVAuthorizationStatusNotDetermined) {
+        [AVCaptureDevice requestAccessForMediaType:AVMediaTypeAudio completionHandler:^(BOOL granted) {
+            (void)granted;
+        }];
+        return true;
+    }
+    if (!openPrivacy(@"Privacy_Microphone")) return false;
+    followSettings(NO,@(help),@(back));
     return true;
 }

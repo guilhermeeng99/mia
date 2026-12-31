@@ -19,8 +19,8 @@ export function permissionStatus(): Promise<Permissions> {
 
 export function configurePermission(
   permission: keyof Permissions,
-  title: string,
+  back: string,
   help: string,
 ): Promise<void> {
-  return invoke("configure_permission", { permission, title, help });
+  return invoke("configure_permission", { permission, back, help });
 }

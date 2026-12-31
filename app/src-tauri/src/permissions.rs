@@ -5,8 +5,8 @@ use tauri::{AppHandle, Emitter};
 
 extern "C" {
     fn mia_mic_authorized() -> bool;
-    fn mia_configure_mic() -> bool;
-    fn mia_guide_accessibility(title: *const c_char, help: *const c_char) -> bool;
+    fn mia_configure_mic(back: *const c_char, help: *const c_char) -> bool;
+    fn mia_guide_accessibility(back: *const c_char, help: *const c_char) -> bool;
 }
 
 #[derive(Clone, Copy, Serialize)]
@@ -61,14 +61,22 @@ pub enum Permission {
 /// User-initiated setup. Synchronous Tauri commands run on the AppKit main thread.
 /// Only localized labels cross IPC. The app path and Settings URLs are native.
 #[tauri::command]
-pub fn configure_permission(permission: Permission, title: String, help: String) -> Result<(), String> {
-    let title = CString::new(title).map_err(|e| e.to_string())?;
+pub fn configure_permission(
+    permission: Permission,
+    back: String,
+    help: String,
+) -> Result<(), String> {
+    let back = CString::new(back).map_err(|e| e.to_string())?;
     let help = CString::new(help).map_err(|e| e.to_string())?;
     let opened = match permission {
-        Permission::Microphone => unsafe { mia_configure_mic() },
-        Permission::Accessibility => unsafe { mia_guide_accessibility(title.as_ptr(), help.as_ptr()) },
+        Permission::Microphone => unsafe { mia_configure_mic(back.as_ptr(), help.as_ptr()) },
+        Permission::Accessibility => unsafe {
+            mia_guide_accessibility(back.as_ptr(), help.as_ptr())
+        },
     };
-    opened.then_some(()).ok_or_else(|| "Could not open System Settings".to_owned())
+    opened
+        .then_some(())
+        .ok_or_else(|| "Could not open System Settings".to_owned())
 }
 
 #[cfg(test)]
@@ -83,7 +91,14 @@ mod tests {
             (true, false, false),
             (true, true, true),
         ] {
-            assert_eq!(Permissions { microphone, accessibility }.ready(), allowed);
+            assert_eq!(
+                Permissions {
+                    microphone,
+                    accessibility
+                }
+                .ready(),
+                allowed
+            );
         }
     }
 }
