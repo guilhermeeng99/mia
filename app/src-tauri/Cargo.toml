@@ -24,6 +24,10 @@ tauri = { version = "2", features = ["tray-icon", "macos-private-api", "image-pn
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"
+# TinyASR (ADR-013): the in-process engine, vendored — see vendor/tinyasr/VENDORED.md.
+tinyasr = { path = "vendor/tinyasr" }
+# TinyASR's model files are served gzipped; they are unpacked after their hash is checked.
+flate2 = "1"
 regex = "1"
 ureq = "3"
 enigo = "0.5"
@@ -64,6 +68,14 @@ windows-sys = { version = "0.59", features = [
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSWorkspace", "NSRunningApplication"] }
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSString"] }
 core-foundation = "0.10"
+
+# TinyASR does all its recognition on our CPU time: built for size (`s`) or unoptimized it
+# is far too slow for live dictation, so it alone is built for speed, in dev builds too.
+[profile.release.package.tinyasr]
+opt-level = 3
+
+[profile.dev.package.tinyasr]
+opt-level = 3
 
 # Release profile: small, optimized installer binary.
 [profile.release]

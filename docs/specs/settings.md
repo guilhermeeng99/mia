@@ -182,7 +182,7 @@ async fn install_update(channel: tauri::ipc::Channel<Progress>) -> Result<(), St
 7. **Interface language and dictation language are separate.** `general.uiLanguage` defaults to
    `system`, which follows the user's OS/browser locale when MIA has a matching UI pack; the user
    can pin it from the Hub. The default dictation language remains `auto`; pinning a dictation
-   language only changes the Whisper `language` argument and never changes the UI locale. With a Cohere model active, only `auto` and Cohere's 14 languages work; the others are disabled in the UI and refused by the engine ([speech-to-text.md](speech-to-text.md) Rule 15).
+   language only changes the Whisper `language` argument and never changes the UI locale. With a Cohere model active, only `auto` and Cohere's 14 languages work, and with TinyASR only `auto` and its 6; the others are disabled in the UI and refused by the engine ([speech-to-text.md](speech-to-text.md) Rules 15 and 21).
 8. **Hotkey rebind is validated by the engine.** Saving a new PTT chord re-registers it via the
    `tauri-plugin-global-shortcut` plugin inside `update_settings`; a conflict (already-registered combo, or a
    reserved system chord) returns `Err("hotkey already in use: …")` and the old binding stays
@@ -236,7 +236,7 @@ transcription fidelity.
 | `launchAtLogin` | bool | — | `false` | Start MIA (to tray) on Windows login. Writes a Run-key. |
 | `startMinimized` | bool | — | `true` | Shown only while `launchAtLogin` is on ("Start minimized"). A login launch (the Run-key passes `--autostart`) stays in the tray instead of opening the Hub. A manual launch always opens the Hub, and so does any launch before onboarding is completed. The main window is created hidden and revealed at startup unless this applies, so a tray start never flashes the Hub. |
 | `uiLanguage` | enum | `system` \| `pt` \| `en` \| `es` \| `fr` \| `de` \| `it` \| `ja` \| `zh` | `system` | Interface locale only; `system` follows the user's OS/browser locale with English fallback. |
-| `defaultLanguage` | enum | `auto` plus popular Whisper codes (`pt`, `en`, `es`, `fr`, `de`, `it`, `nl`, `pl`, `ru`, `uk`, `tr`, `ar`, `hi`, `id`, `ja`, `ko`, `zh`) | `auto` | Forces Whisper language or auto-detect ([speech-to-text.md](speech-to-text.md)); independent from `uiLanguage`. With a Cohere model active, only `auto` and Cohere's 14 languages work; the others are disabled in the UI and refused by the engine ([speech-to-text.md](speech-to-text.md) Rule 15). |
+| `defaultLanguage` | enum | `auto` plus popular Whisper codes (`pt`, `en`, `es`, `fr`, `de`, `it`, `nl`, `pl`, `ru`, `uk`, `tr`, `ar`, `hi`, `id`, `ja`, `ko`, `zh`) | `auto` | Forces Whisper language or auto-detect ([speech-to-text.md](speech-to-text.md)); independent from `uiLanguage`. With a Cohere model active, only `auto` and Cohere's 14 languages work, and with TinyASR only `auto` and its 6; the others are disabled in the UI and refused by the engine ([speech-to-text.md](speech-to-text.md) Rules 15 and 21). |
 | `playSounds` | bool | — | `false` | Optional start/stop chime (off = unobtrusive default, design §9a). |
 | `collectStats` | bool | — | `true` | Enable local usage-stat collection (§6). |
 | `copyToClipboard` | bool | — | `false` | After pasting at the cursor, also leave the dictated text on the clipboard for a later Ctrl+V (`inject::set_clipboard`, applied at the end of the pipeline — overrides the clipboard backend's prior-clipboard restore). |

@@ -12,6 +12,7 @@
     warmStatus,
     type DownloadProgress,
     type GpuStatus,
+    type SttEngine,
     type WarmStatus,
     type WhisperModel,
   } from "../../stt";
@@ -38,9 +39,9 @@
     type ScoreBand,
   } from "../../modelScores";
 
-  // The model + engine view — download Whisper and Cohere models on demand (the one
-  // network call MIA makes, ADR-007) and the optional GPU engines (CUDA for Whisper,
-  // CrispASR for Cohere). Presentation only.
+  // The model + engine view — download Whisper, Cohere and TinyASR models on demand (the
+  // one network call MIA makes, ADR-007) and the optional GPU engines (CUDA for Whisper,
+  // CrispASR for Cohere; TinyASR is CPU only). Presentation only.
   let models = $state<WhisperModel[]>([]);
   let modelSettings = $state<ModelSettings | null>(null);
   let activeModel = $state("small");
@@ -66,13 +67,17 @@
     low: "bg-pumpkin",
   };
   const BANDS: ScoreBand[] = ["high", "good", "fair", "low"];
-
-  // Lightness 10 = the smallest download offered on this system.
-  const smallestMb = $derived(models.length ? Math.min(...models.map((m) => m.sizeMb)) : 1);
+  const ENGINE_NAMES: Record<SttEngine, string> = {
+    whisper: "Whisper",
+    cohere: "Cohere",
+    tinyAsr: "TinyASR",
+  };
 
   // Speed is scored for the build the model runs on right now: the GPU build once its
-  // engine is installed (both engines always run on Metal on macOS), otherwise the CPU build.
+  // engine is installed (both sidecar engines always run on Metal on macOS), otherwise the
+  // CPU build. TinyASR has no GPU build.
   function runsOnGpu(model: WhisperModel): boolean {
+    if (model.engine === "tinyAsr") return false;
     if (isMac) return true;
     if (model.engine === "cohere") return gpu?.cohereDownloaded ?? false;
     return gpu?.downloaded ?? false;
@@ -89,7 +94,7 @@
 
   // "Whisper · 466 MB · 99 idiomas · dicionário ✓" — the facts the scores do not carry.
   function metaLine(model: WhisperModel): string {
-    const engine = model.engine === "cohere" ? "Cohere" : "Whisper";
+    const engine = ENGINE_NAMES[model.engine];
     const languages = $i18n.models.languagesPill(model.languages?.length ?? WHISPER_LANGUAGE_COUNT);
     const dictionary = model.supportsBias
       ? $i18n.models.dictionaryBias
@@ -344,7 +349,7 @@
       {#each visibleModels as model (model.id)}
         {@const expanded = expandedModel === model.id}
         {@const active = activeModel === model.id}
-        {@const scores = modelScores(model, runsOnGpu(model), smallestMb)}
+        {@const scores = modelScores(model, runsOnGpu(model))}
         <li
           class="group relative grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-4 rounded-card border-2 px-4 py-3
                  {active ? 'border-spring-mid bg-spring-light' : 'border-charcoal bg-canvas'}"

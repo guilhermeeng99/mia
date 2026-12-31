@@ -60,7 +60,8 @@
     "targets": "nsis",
     "createUpdaterArtifacts": true,
     "resources": [
-      "binaries/*"
+      "binaries/*",
+      "vendor/tinyasr/LICENSE"
     ],
     "icon": [
       "icons/32x32.png",

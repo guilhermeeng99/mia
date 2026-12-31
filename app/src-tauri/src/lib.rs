@@ -20,6 +20,7 @@ pub mod inject;
 mod keystate_macos;
 #[cfg(target_os = "macos")]
 mod macos;
+mod model_files;
 pub mod persist;
 pub mod power_resume;
 mod process_tree;
@@ -30,6 +31,7 @@ pub mod stats;
 pub mod stt;
 pub mod stt_catalog;
 pub mod text_match;
+mod tinyasr_engine;
 pub mod tray;
 pub mod vad;
 pub mod win32;

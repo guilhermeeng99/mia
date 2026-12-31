@@ -68,7 +68,7 @@
     ...devices.map((d) => ({ value: d.id, label: d.name + (d.isDefault ? ` · ${$i18n.dictation.defaultDeviceSuffix}` : "") })),
   ]);
 
-  // With a Cohere model only 14 languages work; the others are shown disabled.
+  // Cohere and TinyASR understand a fixed list; the other languages are shown disabled.
   const languageOptions = $derived(
     dictationLanguageOptions($i18n).map((o) => ({
       ...o,
@@ -401,7 +401,7 @@
         />
       </Field>
       {#if $activeModel?.languages}
-        <p class="mt-2 text-body text-ink-soft">{$i18n.dictation.languageLimited($activeModel.label)}</p>
+        <p class="mt-2 text-body text-ink-soft">{$i18n.dictation.languageLimited($activeModel.label, $activeModel.languages.length)}</p>
       {/if}
       {#if languageBlocked && $activeModel}
         <p class="mt-2 text-body text-danger">⚠ {$i18n.dictation.languageUnsupported($activeModel.label)}</p>

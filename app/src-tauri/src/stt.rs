@@ -1,4 +1,4 @@
-//! Speech-to-text engine — a **warm/resident sidecar**, `whisper-server` by default (ADR-004
+//! Speech-to-text engine — a **warm/resident** model, by default on a `whisper-server` sidecar (ADR-004
 //! MVP default; cmake-free, reuses Toolzy's binary-fetch + download machinery).
 //! The model loads once when the server starts; each utterance is a localhost
 //! POST of in-memory PCM (never disk, ADR-001). `whisper-rs` in-process is the
@@ -8,8 +8,9 @@
 //! pattern documented in `docs/specs/speech-to-text.md`, adapted to MIA's warm live path.
 //!
 //! Cohere Transcribe 2 models (ADR-012) run on a second warm sidecar, CrispASR
-//! (`crispasr.rs`); the model registry lives in `stt_catalog.rs`. Both engines share
-//! the download, integrity, spawn and lifecycle machinery below.
+//! (`crispasr.rs`), and TinyASR (ADR-013) runs inside MIA itself (`tinyasr_engine.rs`).
+//! The model registry lives in `stt_catalog.rs`, the files on disk in `model_files.rs`.
+//! All engines share the download and warm-lifecycle machinery below.
 
 use std::collections::HashMap;
 use std::io::{Read, Write};
@@ -23,12 +24,13 @@ use std::sync::{
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
-use sha2::{Digest, Sha256};
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager, State};
 
 use crate::crispasr;
-use crate::stt_catalog::{self, ModelDef, ModelFamily};
+use crate::model_files::{self, file_matches_size, remove_invalid_file, verify_file_sha256};
+use crate::stt_catalog::{self, ModelDef, ModelFamily, ModelFile};
+use crate::tinyasr_engine;
 
 /// Silero VAD model — passed to the warm engine (`server_args` / `crispasr::server_args` → `--vad-model`) for
 /// server-side silence gating / anti-hallucination, NOT to `vad.rs` (which is a pure
@@ -52,11 +54,11 @@ pub struct WhisperModel {
     size_mb: u32,
     downloaded: bool,
     recommended: bool,
-    /// Which engine runs it (`whisper` | `cohere`).
+    /// Which engine runs it (`whisper` | `cohere` | `tinyAsr`).
     engine: ModelFamily,
     /// Dictation languages it understands; `None` = any Whisper language.
     languages: Option<Vec<String>>,
-    /// Whether the dictionary bias prompt reaches recognition (Whisper only).
+    /// Whether the dictionary bias reaches recognition (Whisper and TinyASR).
     supports_bias: bool,
 }
 
@@ -89,27 +91,55 @@ pub struct DownloadProgress {
     total: Option<u64>,
 }
 
-/// The resident engine process (whisper-server or CrispASR) + which model it has loaded.
-struct WarmServer {
-    child: Child,
-    port: u16,
+/// The resident engine + which model it has loaded.
+struct WarmEngine {
     model: String,
     gpu: bool,
-    /// Which engine this process is — picks request fields and parser.
+    /// Which engine this is — picks request fields and parser.
     family: ModelFamily,
+    runtime: Runtime,
 }
 
-impl Drop for WarmServer {
+/// Where the warm model lives.
+enum Runtime {
+    /// A localhost server process (whisper-server or CrispASR).
+    Sidecar(Sidecar),
+    /// MIA's own memory (TinyASR). Shared so that a transcription runs without the
+    /// state lock, which `warm_status` takes on the UI thread.
+    InProcess(Arc<tinyasr_engine::Engine>),
+}
+
+struct Sidecar {
+    child: Child,
+    port: u16,
+}
+
+impl Drop for Sidecar {
     fn drop(&mut self) {
         let _ = self.child.kill();
         let _ = self.child.wait();
     }
 }
 
-/// Managed Tauri state: the warm server (loaded once, shared across utterances).
+/// What one transcription needs from the warm engine, taken out from under the lock.
+enum Target {
+    Port(u16),
+    InProcess(Arc<tinyasr_engine::Engine>),
+}
+
+impl Runtime {
+    fn target(&self) -> Target {
+        match self {
+            Runtime::Sidecar(sidecar) => Target::Port(sidecar.port),
+            Runtime::InProcess(engine) => Target::InProcess(Arc::clone(engine)),
+        }
+    }
+}
+
+/// Managed Tauri state: the warm engine (loaded once, shared across utterances).
 #[derive(Default)]
 pub struct SttState {
-    server: Mutex<Option<WarmServer>>,
+    engine: Mutex<Option<WarmEngine>>,
     loading: Mutex<()>,
     warm_target: Mutex<Option<String>>,
     downloads: Mutex<HashMap<String, Arc<AtomicBool>>>,
@@ -245,6 +275,8 @@ fn request_fields(
     match family {
         ModelFamily::Whisper => inference_fields(language, prompt),
         ModelFamily::Cohere => crispasr::inference_fields(language),
+        // In process: there is no request to build.
+        ModelFamily::TinyAsr => Vec::new(),
     }
 }
 
@@ -294,15 +326,15 @@ fn offered_def(model: &str) -> Result<&'static ModelDef, String> {
     }
 }
 
-fn require_model(app: &AppHandle, model: &str) -> Result<PathBuf, String> {
-    let def = stt_catalog::model_def(model).ok_or_else(|| format!("unknown model: {model}"))?;
-    let path = models_dir(app)?.join(def.file);
-    // The download path verifies SHA-256 before publishing the final file. The warm
+/// The models folder, once every file of the model is there.
+fn require_model(app: &AppHandle, def: &ModelDef) -> Result<PathBuf, String> {
+    let dir = models_dir(app)?;
+    // The download path verifies SHA-256 before publishing each final file. The warm
     // path must start immediately at app startup, so avoid hashing multi-GB models here.
-    if file_matches_size(&path, def.size_bytes) {
-        Ok(path)
+    if model_files::all_installed(&dir, def.files) {
+        Ok(dir)
     } else {
-        Err(format!("model not downloaded: {model}"))
+        Err(format!("model not downloaded: {}", def.id))
     }
 }
 
@@ -316,63 +348,36 @@ fn require_vad(app: &AppHandle) -> Result<PathBuf, String> {
     }
 }
 
-fn file_sha256(path: &Path) -> Result<String, String> {
-    let mut file = std::fs::File::open(path).map_err(|e| e.to_string())?;
-    let mut hasher = Sha256::new();
-    let mut buf = [0u8; 65536];
-    loop {
-        let n = file.read(&mut buf).map_err(|e| e.to_string())?;
-        if n == 0 {
-            break;
-        }
-        hasher.update(&buf[..n]);
-    }
-    Ok(format!("{:x}", hasher.finalize()))
-}
-
-fn verify_file_sha256(path: &Path, expected: &str) -> Result<(), String> {
-    let got = file_sha256(path)?;
-    if got.eq_ignore_ascii_case(expected) {
-        Ok(())
-    } else {
-        Err(format!(
-            "integrity check failed for {}: expected {expected}, got {got}",
-            path.file_name().and_then(|n| n.to_str()).unwrap_or("download")
-        ))
-    }
-}
-
-fn file_matches_size(path: &Path, expected: u64) -> bool {
-    std::fs::metadata(path).map(|m| m.len() == expected).unwrap_or(false)
-}
-
-/// A Whisper model needs no extra engine; a Cohere model needs a CrispASR build.
+/// Only a Cohere model needs an engine fetched on demand (a CrispASR build).
 fn engine_installed_for(family: ModelFamily, crisp_ready: bool) -> bool {
-    family == ModelFamily::Whisper || crisp_ready
+    family != ModelFamily::Cohere || crisp_ready
 }
 
-/// A model is usable when its file and the Silero VAD have the expected size and,
-/// for a Cohere model, a CrispASR build is installed (`crisp_ready`).
+/// A model is usable when all its files have the expected size, so does the ggml Silero
+/// VAD where its engine reads it, and a Cohere model has a CrispASR build (`crisp_ready`).
 fn valid_downloaded_model(dir: &Path, id: &str, crisp_ready: bool) -> bool {
     let Some(model) = stt_catalog::model_def(id) else {
         return false;
     };
-    let engine_ok = engine_installed_for(model.family, crisp_ready);
-    engine_ok
-        && file_matches_size(&dir.join(model.file), model.size_bytes)
-        && file_matches_size(&dir.join(VAD_FILENAME), VAD_SIZE_BYTES)
+    let vad_ok = !stt_catalog::needs_ggml_vad(model.family)
+        || file_matches_size(&dir.join(VAD_FILENAME), VAD_SIZE_BYTES);
+    engine_installed_for(model.family, crisp_ready)
+        && vad_ok
+        && model_files::all_installed(dir, model.files)
 }
 
-fn remove_invalid_file(path: &Path, expected: &str) -> Result<bool, String> {
-    if !path.exists() {
-        return Ok(false);
-    }
-    if verify_file_sha256(path, expected).is_ok() {
-        return Ok(true);
-    }
-    std::fs::remove_file(path)
-        .map_err(|e| format!("invalid download could not be replaced: {e}"))?;
-    Ok(false)
+fn download_progress(downloaded: u64, total: Option<u64>) -> DownloadProgress {
+    let percent = match total {
+        Some(t) if t > 0 => downloaded as f64 / t as f64 * 100.0,
+        _ => 0.0,
+    };
+    DownloadProgress { percent, downloaded, total }
+}
+
+/// Progress of one file within a model's whole download, so that a model made of several
+/// files fills one bar once instead of one bar per file.
+fn model_progress(before: u64, in_file: u64, whole: u64) -> DownloadProgress {
+    download_progress((before + in_file).min(whole), Some(whole))
 }
 
 /// Stream a URL to `dest` via a `.part` file renamed on completion, so an
@@ -385,7 +390,7 @@ fn remove_invalid_file(path: &Path, expected: &str) -> Result<bool, String> {
 fn download_file(
     url: &str,
     dest: &Path,
-    progress: Option<&Channel<DownloadProgress>>,
+    report: &dyn Fn(u64, Option<u64>),
     expected_sha256: &str,
     cancelled: &AtomicBool,
 ) -> Result<(), String> {
@@ -417,13 +422,7 @@ fn download_file(
         }
         file.write_all(&buf[..n]).map_err(|e| e.to_string())?;
         downloaded += n as u64;
-        if let Some(ch) = progress {
-            let percent = match total {
-                Some(t) if t > 0 => downloaded as f64 / t as f64 * 100.0,
-                _ => 0.0,
-            };
-            let _ = ch.send(DownloadProgress { percent, downloaded, total });
-        }
+        report(downloaded, total);
     }
 
     drop(file);
@@ -479,8 +478,7 @@ pub async fn download_whisper_model(
     let dir = models_dir(&app)?;
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
 
-    let dest = dir.join(def.file);
-    let dest_str = dest.to_string_lossy().into_owned();
+    let dest_str = dir.join(def.files[0].file).to_string_lossy().into_owned();
     let engine_dirs = if def.family == ModelFamily::Cohere {
         Some(crisp_dirs(&app)?)
     } else {
@@ -501,7 +499,9 @@ pub async fn download_whisper_model(
     let cleanup_model = model.clone();
     let task_cancelled = cancelled.clone();
     let result = tauri::async_runtime::spawn_blocking(move || {
-        fetch_model_files(def, &dir, engine_dirs, &on_progress, &task_cancelled)
+        let fetched = fetch_model_files(def, &dir, engine_dirs, &on_progress, &task_cancelled);
+        discard_if_cancelled(def, &dir, &task_cancelled);
+        fetched
     })
     .await
     .map_err(|e| e.to_string())
@@ -520,8 +520,20 @@ pub async fn download_whisper_model(
     Ok(dest_str)
 }
 
-/// Blocking body of `download_whisper_model`: the Silero VAD once, a CrispASR build
-/// for a Cohere model (unless one is installed), then the model itself.
+/// A cancelled model made of several files would leave the finished ones on disk, with no
+/// way to delete them: the row only offers Delete once every file is there. A failed
+/// download keeps them, so a retry fetches only what is missing.
+fn discard_if_cancelled(def: &ModelDef, dir: &Path, cancelled: &AtomicBool) {
+    if def.files.len() < 2 || !cancelled.load(Ordering::Relaxed) {
+        return;
+    }
+    if let Err(e) = model_files::delete(dir, def.files) {
+        crate::dlog!("[stt] cancelled download left files behind: {e}");
+    }
+}
+
+/// Blocking body of `download_whisper_model`: the ggml Silero VAD once (sidecar engines),
+/// a CrispASR build for a Cohere model (unless one is installed), then the model's files.
 fn fetch_model_files(
     def: &ModelDef,
     dir: &Path,
@@ -530,17 +542,44 @@ fn fetch_model_files(
     cancelled: &AtomicBool,
 ) -> Result<(), String> {
     let vad_path = dir.join(VAD_FILENAME);
-    if !remove_invalid_file(&vad_path, VAD_SHA256)? {
-        download_file(VAD_URL, &vad_path, None, VAD_SHA256, cancelled)?;
+    if stt_catalog::needs_ggml_vad(def.family) && !remove_invalid_file(&vad_path, VAD_SHA256)? {
+        download_file(VAD_URL, &vad_path, &|_, _| {}, VAD_SHA256, cancelled)?;
     }
     if let Some((cpu_dir, cuda_dir)) = engine_dirs {
         ensure_crisp_engine(&cpu_dir, &cuda_dir, cancelled)?;
     }
-    let dest = dir.join(def.file);
-    if !remove_invalid_file(&dest, def.sha256)? {
-        download_file(def.url, &dest, Some(progress), def.sha256, cancelled)?;
+    let whole = def.download_bytes();
+    let mut before = 0;
+    for file in def.files {
+        let report = |in_file, _| {
+            let _ = progress.send(model_progress(before, in_file, whole));
+        };
+        install_model_file(dir, file, &report, cancelled)?;
+        before += file.download_bytes();
     }
     Ok(())
+}
+
+/// Fetch one file of a model unless it is already there and intact; a gzipped one is
+/// verified as downloaded and again once unpacked.
+fn install_model_file(
+    dir: &Path,
+    file: &ModelFile,
+    report: &dyn Fn(u64, Option<u64>),
+    cancelled: &AtomicBool,
+) -> Result<(), String> {
+    let dest = dir.join(file.file);
+    if remove_invalid_file(&dest, file.sha256)? {
+        return Ok(());
+    }
+    let Some(gz) = &file.gzip else {
+        return download_file(file.url, &dest, report, file.sha256, cancelled);
+    };
+    let archive = model_files::archive_path(&dest);
+    if !remove_invalid_file(&archive, gz.sha256)? {
+        download_file(file.url, &archive, report, gz.sha256, cancelled)?;
+    }
+    model_files::unpack_gzip(&archive, &dest, file)
 }
 
 #[tauri::command]
@@ -577,24 +616,16 @@ pub fn delete_whisper_model(
     }
 
     {
-        let mut server = stt
-            .server
+        let mut engine = stt
+            .engine
             .lock()
             .map_err(|_| "stt state poisoned".to_string())?;
-        if server.as_ref().is_some_and(|warm| warm.model == model) {
-            *server = None;
+        if engine.as_ref().is_some_and(|warm| warm.model == model) {
+            *engine = None;
         }
     }
 
-    let path = models_dir(&app)?.join(def.file);
-    let part = path.with_extension("part");
-    if part.exists() {
-        std::fs::remove_file(&part).map_err(|e| format!("failed to delete partial model: {e}"))?;
-    }
-    if path.exists() {
-        std::fs::remove_file(&path).map_err(|e| format!("failed to delete model: {e}"))?;
-    }
-    Ok(())
+    model_files::delete(&models_dir(&app)?, def.files)
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -686,7 +717,12 @@ fn install_engine_zip(
 ) -> Result<(), String> {
     std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     let zip = dir.join("engine.zip");
-    download_file(url, &zip, progress, sha256, cancelled)?;
+    let report = |downloaded, total| {
+        if let Some(ch) = progress {
+            let _ = ch.send(download_progress(downloaded, total));
+        }
+    };
+    download_file(url, &zip, &report, sha256, cancelled)?;
     let tmp = dir.join("extract");
     let result = extract_zip(&zip, &tmp).and_then(|()| copy_engine_files(&tmp, dir, exe_name));
     let _ = std::fs::remove_dir_all(&tmp);
@@ -996,7 +1032,7 @@ struct Launch {
 
 /// whisper-server launch for a Whisper model (the CUDA build when installed).
 fn whisper_launch(app: &AppHandle, def: &ModelDef, port: u16, threads: usize) -> Result<Launch, String> {
-    let model_path = require_model(app, def.id)?;
+    let model_path = require_model(app, def)?.join(def.files[0].file);
     // Silero VAD must be present too (downloaded alongside the model) — it's passed to
     // the server so recognition is VAD-gated (anti-hallucination).
     let vad_path = require_vad(app)?;
@@ -1009,7 +1045,7 @@ fn whisper_launch(app: &AppHandle, def: &ModelDef, port: u16, threads: usize) ->
 
 /// CrispASR launch for a Cohere model (the CUDA build when installed; Metal on macOS).
 fn cohere_launch(app: &AppHandle, def: &ModelDef, port: u16, threads: usize) -> Result<Launch, String> {
-    let model_path = require_model(app, def.id)?;
+    let model_path = require_model(app, def)?.join(def.files[0].file);
     let vad_path = require_vad(app)?;
     let (exe, gpu) = crisp_exe(app)?;
     let args = crispasr::server_args(&model_path, &vad_path, port, threads);
@@ -1024,21 +1060,50 @@ fn wants_gpu(app: &AppHandle, def: &ModelDef) -> Result<bool, String> {
             Ok(cfg!(target_os = "macos") || server_exe(app)?.starts_with(gpu_dir(app)?))
         }
         ModelFamily::Cohere => Ok(crisp_exe(app)?.1),
+        ModelFamily::TinyAsr => Ok(false),
     }
 }
 
-/// True when the warm server already holds `model` on the wanted build (CPU/GPU).
+/// True when the warm engine already holds `model` on the wanted build (CPU/GPU).
 fn warm_matches(state: &SttState, model: &str, gpu: bool) -> Result<bool, String> {
-    let guard = state.server.lock().map_err(|_| "stt state poisoned".to_string())?;
+    let guard = state.engine.lock().map_err(|_| "stt state poisoned".to_string())?;
     Ok(guard.as_ref().is_some_and(|s| s.model == model && s.gpu == gpu))
 }
 
-/// Stop the warm server, if any, *before* spawning its replacement, so two multi-GB
+/// Free the warm engine, if any, *before* loading its replacement, so two multi-GB
 /// models never sit in RAM together.
-fn drop_warm_server(state: &SttState) -> Result<(), String> {
-    let mut guard = state.server.lock().map_err(|_| "stt state poisoned".to_string())?;
+fn drop_warm_engine(state: &SttState) -> Result<(), String> {
+    let mut guard = state.engine.lock().map_err(|_| "stt state poisoned".to_string())?;
     *guard = None;
     Ok(())
+}
+
+type LaunchPlan = fn(&AppHandle, &ModelDef, u16, usize) -> Result<Launch, String>;
+
+/// Spawn a sidecar for `def` and wait until it can serve.
+fn start_sidecar(
+    app: &AppHandle,
+    state: &SttState,
+    def: &ModelDef,
+    plan: LaunchPlan,
+) -> Result<WarmEngine, String> {
+    let port = free_port()?;
+    let threads = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4);
+    let launch = plan(app, def, port, threads)?;
+    drop_warm_engine(state)?;
+    // Dropping the sidecar on the error path kills the half-started process.
+    let mut sidecar = Sidecar { child: spawn_server(&launch.exe, &launch.args)?, port };
+    wait_for_server(&mut sidecar.child, port, launch.readiness, launch.timeout)?;
+    let runtime = Runtime::Sidecar(sidecar);
+    Ok(WarmEngine { model: def.id.into(), gpu: launch.gpu, family: def.family, runtime })
+}
+
+/// Load TinyASR into MIA's own memory (CPU only).
+fn load_tinyasr(app: &AppHandle, state: &SttState, def: &ModelDef) -> Result<WarmEngine, String> {
+    let dir = require_model(app, def)?;
+    drop_warm_engine(state)?;
+    let runtime = Runtime::InProcess(Arc::new(tinyasr_engine::Engine::load(&dir)?));
+    Ok(WarmEngine { model: def.id.into(), gpu: false, family: def.family, runtime })
 }
 
 fn warm_model_inner(app: &AppHandle, state: &SttState, model: &str) -> Result<(), String> {
@@ -1049,26 +1114,18 @@ fn warm_model_inner(app: &AppHandle, state: &SttState, model: &str) -> Result<()
     if warm_matches(state, model, wants_gpu(app, def)?)? {
         return Ok(());
     }
-    let port = free_port()?;
-    let threads = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4);
-    let launch = match def.family {
-        ModelFamily::Whisper => whisper_launch(app, def, port, threads)?,
-        ModelFamily::Cohere => cohere_launch(app, def, port, threads)?,
+    let warm = match def.family {
+        ModelFamily::Whisper => start_sidecar(app, state, def, whisper_launch)?,
+        ModelFamily::Cohere => start_sidecar(app, state, def, cohere_launch)?,
+        ModelFamily::TinyAsr => load_tinyasr(app, state, def)?,
     };
-    drop_warm_server(state)?;
-    let mut child = spawn_server(&launch.exe, &launch.args)?;
-    if let Err(e) = wait_for_server(&mut child, port, launch.readiness, launch.timeout) {
-        let _ = child.kill();
-        let _ = child.wait();
-        return Err(e);
-    }
-    let mut guard = state.server.lock().map_err(|_| "stt state poisoned".to_string())?;
-    *guard = Some(WarmServer { child, port, model: model.to_string(), gpu: launch.gpu, family: def.family });
+    let mut guard = state.engine.lock().map_err(|_| "stt state poisoned".to_string())?;
+    *guard = Some(warm);
     Ok(())
 }
 
-/// Load a model into its warm engine (whisper-server or CrispASR). Idempotent if
-/// already warm with the same model. Spawns the engine and waits until it can serve.
+/// Load a model into its warm engine. Idempotent if already warm with the same model.
+/// Returns once it can serve.
 pub fn warm_model(app: &AppHandle, state: &SttState, model: &str) -> Result<(), String> {
     let _loading = state.loading.lock().map_err(|_| "stt state poisoned".to_string())?;
     warm_model_inner(app, state, model)
@@ -1112,7 +1169,7 @@ pub fn warm_model_in_background(app: AppHandle, model: String) {
 }
 
 /// Transcribe one endpointed utterance (16 kHz mono f32 PCM) against the warm
-/// engine (whisper-server or CrispASR). In-process hot path — called by the dictation orchestrator, NOT a
+/// engine. In-process hot path — called by the dictation orchestrator, NOT a
 /// command, so an utterance never round-trips through the webview. `language` None lets
 /// the engine detect it, which takes one more pass over the audio than a pinned one.
 pub fn transcribe_chunk(
@@ -1121,14 +1178,29 @@ pub fn transcribe_chunk(
     language: Option<&str>,
     prompt: Option<&str>,
 ) -> Result<Transcript, String> {
-    let (port, family) = {
-        let guard = state.server.lock().map_err(|_| "stt state poisoned".to_string())?;
+    let (target, family) = {
+        let guard = state.engine.lock().map_err(|_| "stt state poisoned".to_string())?;
         let warm = guard.as_ref().ok_or("no model warm")?;
-        (warm.port, warm.family)
+        (warm.runtime.target(), warm.family)
     };
     // Cohere returns an empty transcript (HTTP 200) for a language it was not
-    // trained on — refuse it here so the user sees why nothing was typed.
+    // trained on, and TinyASR has no model for it — refuse it here so the user sees
+    // why nothing was typed.
     let language = stt_catalog::checked_language(family, language)?;
+    match target {
+        Target::Port(port) => post_utterance(port, family, samples, language, prompt),
+        Target::InProcess(engine) => engine.transcribe(samples, language, prompt),
+    }
+}
+
+/// Send one utterance to the sidecar on `port` as an in-memory WAV.
+fn post_utterance(
+    port: u16,
+    family: ModelFamily,
+    samples: &[f32],
+    language: Option<&str>,
+    prompt: Option<&str>,
+) -> Result<Transcript, String> {
     // Single canonical rounding quantizer (audio.rs) — no truncating duplicate here.
     let pcm: Vec<i16> = samples.iter().map(|&x| crate::audio::f32_to_s16(x)).collect();
     let wav = wav_from_pcm16(&pcm, 16_000, 1);
@@ -1148,22 +1220,21 @@ pub fn transcribe_chunk(
         .read_to_string(&mut text)
         .map_err(|e| e.to_string())?;
     Ok(match family {
-        ModelFamily::Whisper => parse_inference(&text),
         ModelFamily::Cohere => Transcript {
             text: crispasr::parse_text(&text),
             language: None,
         },
+        // TinyASR has no sidecar, so only whisper-server is left.
+        ModelFamily::Whisper | ModelFamily::TinyAsr => parse_inference(&text),
     })
 }
 
-/// Stop the warm server and free its RAM (also runs on app exit via `Drop`).
+/// Free the warm engine and its RAM (also runs on app exit via `Drop`).
 pub fn unload(state: &SttState) -> Result<(), String> {
     if let Ok(mut target) = state.warm_target.lock() {
         *target = None;
     }
-    let mut guard = state.server.lock().map_err(|_| "stt state poisoned".to_string())?;
-    *guard = None; // Drop kills the child
-    Ok(())
+    drop_warm_engine(state)
 }
 
 /// Current warm-engine status for the UI.
@@ -1178,7 +1249,7 @@ pub fn warm_status(state: tauri::State<'_, SttState>) -> Result<WarmStatus, Stri
         .as_deref()
         .and_then(stt_catalog::model_def)
         .map_or(ModelFamily::Whisper, |m| m.family);
-    let guard = state.server.lock().map_err(|_| "stt state poisoned".to_string())?;
+    let guard = state.engine.lock().map_err(|_| "stt state poisoned".to_string())?;
     let warming = target_model.is_some();
     Ok(match guard.as_ref() {
         Some(s) => WarmStatus {
@@ -1224,45 +1295,15 @@ mod tests {
     // (rounding, clamped) — its clamp/round behavior is covered in audio.rs tests.
 
     #[test]
-    fn remove_invalid_file_keeps_valid_and_deletes_mismatch() {
-        let nonce = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos();
-        let dir = std::env::temp_dir().join(format!("mia-stt-{nonce}"));
-        std::fs::create_dir_all(&dir).unwrap();
-
-        let valid = dir.join("valid.bin");
-        let invalid = dir.join("invalid.bin");
-        let abc_sha = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
-        std::fs::write(&valid, b"abc").unwrap();
-        std::fs::write(&invalid, b"bad").unwrap();
-
-        assert!(remove_invalid_file(&valid, abc_sha).unwrap());
-        assert!(valid.exists());
-        assert!(!remove_invalid_file(&invalid, abc_sha).unwrap());
-        assert!(!invalid.exists());
-
-        std::fs::remove_dir_all(&dir).unwrap();
-    }
-
-    #[test]
-    fn file_matches_size_checks_exact_length() {
-        let nonce = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos();
-        let dir = std::env::temp_dir().join(format!("mia-stt-size-{nonce}"));
-        std::fs::create_dir_all(&dir).unwrap();
-
-        let path = dir.join("model.bin");
-        std::fs::write(&path, b"abc").unwrap();
-
-        assert!(file_matches_size(&path, 3));
-        assert!(!file_matches_size(&path, 2));
-        assert!(!file_matches_size(&dir.join("missing.bin"), 3));
-
-        std::fs::remove_dir_all(&dir).unwrap();
+    fn progress_of_a_multi_file_model_never_goes_back() {
+        // Two files of 100 and 300 bytes: the second starts where the first ended.
+        assert_eq!(model_progress(0, 100, 400).percent, 25.0);
+        assert_eq!(model_progress(100, 0, 400).percent, 25.0);
+        let done = model_progress(100, 300, 400);
+        assert_eq!((done.percent, done.downloaded, done.total), (100.0, 400, Some(400)));
+        // A server sending more than pinned never passes 100 (the hash check fails it).
+        assert_eq!(model_progress(100, 900, 400).percent, 100.0);
+        assert_eq!(download_progress(5, None).percent, 0.0);
     }
 
     #[test]
@@ -1451,13 +1492,15 @@ mod tests {
         // No files at all: never downloaded, whatever the engine state.
         assert!(!valid_downloaded_model(&dir, "cohere-transcribe-2-nano", true));
         assert!(!valid_downloaded_model(&dir, "small", true));
+        assert!(!valid_downloaded_model(&dir, "tinyasr", false));
         assert!(!valid_downloaded_model(&dir, "unknown-id", true));
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
-    fn cohere_needs_the_crisp_engine_whisper_does_not() {
+    fn only_cohere_needs_the_crisp_engine() {
         assert!(engine_installed_for(ModelFamily::Whisper, false));
+        assert!(engine_installed_for(ModelFamily::TinyAsr, false));
         assert!(engine_installed_for(ModelFamily::Cohere, true));
         assert!(!engine_installed_for(ModelFamily::Cohere, false));
     }

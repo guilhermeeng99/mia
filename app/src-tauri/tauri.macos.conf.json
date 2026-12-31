@@ -42,7 +42,7 @@
   "bundle": {
     "targets": ["app", "dmg"],
     "createUpdaterArtifacts": true,
-    "resources": [],
+    "resources": ["vendor/tinyasr/LICENSE"],
     "externalBin": ["binaries/whisper-server"],
     "macOS": {
       "minimumSystemVersion": "11.0",

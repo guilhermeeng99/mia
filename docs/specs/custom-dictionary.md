@@ -219,7 +219,7 @@ Numbered, testable, unambiguous. The mechanism-(a) rules all exercise the pure
     to `bias_max_terms` of the enabled, `biasPrompt=true` entries' `replacement` forms into Whisper's
     initial prompt for the utterance. It **changes recognition probability, not guarantees**;
     whatever the model emits is still passed through mechanism (a). Biasing never alters the text
-    directly and is fully disabled when `bias_enabled=false`. **Whisper models only.** Cohere Transcribe 2 ([ADR-012](architecture.md#adr-012-cohere-transcribe-2-via-a-crispasr-sidecar-second-stt-engine)) ignores an initial prompt, so no bias is built or sent for it; mechanism (a) still runs, and the Dictionary view says so while a Cohere model is active.
+    directly and is fully disabled when `bias_enabled=false`. **Whisper and TinyASR models.** TinyASR ([ADR-013](architecture.md#adr-013-tinyasr-in-process-third-stt-engine)) gets the same list as context phrases. Cohere Transcribe 2 ([ADR-012](architecture.md#adr-012-cohere-transcribe-2-via-a-crispasr-sidecar-second-stt-engine)) ignores an initial prompt, so no bias is built or sent for it; mechanism (a) still runs, and the Dictionary view says so while a Cohere model is active.
 
 14. **Order in the pipeline.** Dictionary rewrite (mechanism a) runs **after** spoken-punctuation
     substitution and filler removal but as part of the same text stage, so it sees normalized

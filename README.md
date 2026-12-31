@@ -110,6 +110,7 @@ The repository currently uses a self-signed certificate (`MIA Self-Signed Code S
 - Svelte 5 + Vite + TypeScript
 - whisper.cpp (CPU / CUDA on Windows, Metal on macOS)
 - CrispASR for the optional Cohere Transcribe 2 models (CPU / CUDA on Windows, Metal on macOS)
+- TinyASR, in process, for the optional ~68 MB model (CPU)
 - cpal audio capture
 - Silero VAD
 - Text insertion: clipboard paste (Ctrl+V / Cmd+V) with SendInput / CGEvent typing as an alternative
@@ -125,3 +126,5 @@ More detailed specs live in [`docs/specs/`](docs/specs/). Project conventions ar
 ## License
 
 [MIT](LICENSE)
+
+MIA includes [TinyASR](https://github.com/dkaraush/tinyasr) source code under the Apache License 2.0 ([license](app/src-tauri/vendor/tinyasr/LICENSE), [what was copied](app/src-tauri/vendor/tinyasr/VENDORED.md)).

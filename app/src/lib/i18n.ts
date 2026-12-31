@@ -186,8 +186,8 @@ const en = {
     startMinimized: "Start minimized",
     dictationSounds: "Dictation sounds",
     copyToClipboard: "Also copy to clipboard",
-    languageLimited: (model: string) =>
-      `${model} understands 14 languages; the others are turned off while it is the active model.`,
+    languageLimited: (model: string, count: number) =>
+      `${model} understands ${count} languages; the others are turned off while it is the active model.`,
     languageUnsupported: (model: string) =>
       `The selected language does not work with ${model}: nothing would be typed. Pick another language or a Whisper model.`,
   },
@@ -258,7 +258,7 @@ const en = {
     disable: "Disable",
     enable: "Enable",
     biasUnavailable: (model: string) =>
-      `With ${model}, the dictionary fixes words after transcription but cannot steer recognition (that hint only works with Whisper models). Add how the model writes each word under "Spoken variants".`,
+      `With ${model}, the dictionary fixes words after transcription but cannot steer recognition (that hint only works with Whisper and TinyASR models). Add how the model writes each word under "Spoken variants".`,
   },
   snippets: {
     title: "Snippets",
@@ -487,8 +487,8 @@ const pt: Messages = {
     startMinimized: "Iniciar minimizado",
     dictationSounds: "Sons de ditado",
     copyToClipboard: "Copiar também para a área de transferência",
-    languageLimited: (model: string) =>
-      `O ${model} entende 14 idiomas; os outros ficam desativados enquanto ele for o modelo ativo.`,
+    languageLimited: (model: string, count: number) =>
+      `O ${model} entende ${count} idiomas; os outros ficam desativados enquanto ele for o modelo ativo.`,
     languageUnsupported: (model: string) =>
       `O idioma escolhido não funciona com o ${model}: nada seria digitado. Escolha outro idioma ou um modelo Whisper.`,
   },
@@ -560,7 +560,7 @@ const pt: Messages = {
     disable: "Desativar",
     enable: "Ativar",
     biasUnavailable: (model: string) =>
-      `Com o ${model}, o dicionário corrige as palavras depois da transcrição, mas não ajuda no reconhecimento (essa dica só funciona nos modelos Whisper). Coloque em "Variantes faladas" o jeito que o modelo escreve cada palavra.`,
+      `Com o ${model}, o dicionário corrige as palavras depois da transcrição, mas não ajuda no reconhecimento (essa dica só funciona nos modelos Whisper e TinyASR). Coloque em "Variantes faladas" o jeito que o modelo escreve cada palavra.`,
   },
   snippets: {
     title: "Snippets",
@@ -793,8 +793,8 @@ const es: Messages = {
     startMinimized: "Iniciar minimizado",
     dictationSounds: "Sonidos de dictado",
     copyToClipboard: "Copiar también al portapapeles",
-    languageLimited: (model: string) =>
-      `${model} entiende 14 idiomas; los demás quedan desactivados mientras sea el modelo activo.`,
+    languageLimited: (model: string, count: number) =>
+      `${model} entiende ${count} idiomas; los demás quedan desactivados mientras sea el modelo activo.`,
     languageUnsupported: (model: string) =>
       `El idioma elegido no funciona con ${model}: no se escribiría nada. Elige otro idioma o un modelo Whisper.`,
   },
@@ -869,7 +869,7 @@ const es: Messages = {
     disable: "Desactivar",
     enable: "Activar",
     biasUnavailable: (model: string) =>
-      `Con ${model}, el diccionario corrige las palabras después de la transcripción, pero no ayuda al reconocimiento (esa pista solo funciona con modelos Whisper). Añade en "Variantes habladas" cómo escribe el modelo cada palabra.`,
+      `Con ${model}, el diccionario corrige las palabras después de la transcripción, pero no ayuda al reconocimiento (esa pista solo funciona con modelos Whisper y TinyASR). Añade en "Variantes habladas" cómo escribe el modelo cada palabra.`,
   },
   snippets: {
     ...pt.snippets,
@@ -1102,8 +1102,8 @@ const fr: Messages = {
     startMinimized: "Démarrer en mode réduit",
     dictationSounds: "Sons de dictée",
     copyToClipboard: "Copier aussi dans le presse-papiers",
-    languageLimited: (model: string) =>
-      `${model} comprend 14 langues ; les autres sont désactivées tant qu'il est le modèle actif.`,
+    languageLimited: (model: string, count: number) =>
+      `${model} comprend ${count} langues ; les autres sont désactivées tant qu'il est le modèle actif.`,
     languageUnsupported: (model: string) =>
       `La langue choisie ne fonctionne pas avec ${model} : rien ne serait saisi. Choisissez une autre langue ou un modèle Whisper.`,
   },
@@ -1178,7 +1178,7 @@ const fr: Messages = {
     disable: "Désactiver",
     enable: "Activer",
     biasUnavailable: (model: string) =>
-      `Avec ${model}, le dictionnaire corrige les mots après la transcription, mais n'aide pas la reconnaissance (cet indice ne fonctionne qu'avec les modèles Whisper). Ajoutez dans « Variantes parlées » la façon dont le modèle écrit chaque mot.`,
+      `Avec ${model}, le dictionnaire corrige les mots après la transcription, mais n'aide pas la reconnaissance (cet indice ne fonctionne qu'avec les modèles Whisper et TinyASR). Ajoutez dans « Variantes parlées » la façon dont le modèle écrit chaque mot.`,
   },
   snippets: {
     ...es.snippets,
@@ -1409,8 +1409,8 @@ const de: Messages = {
     startMinimized: "Minimiert starten",
     dictationSounds: "Diktattöne",
     copyToClipboard: "Auch in die Zwischenablage kopieren",
-    languageLimited: (model: string) =>
-      `${model} versteht 14 Sprachen; die anderen sind deaktiviert, solange es das aktive Modell ist.`,
+    languageLimited: (model: string, count: number) =>
+      `${model} versteht ${count} Sprachen; die anderen sind deaktiviert, solange es das aktive Modell ist.`,
     languageUnsupported: (model: string) =>
       `Die gewählte Sprache funktioniert mit ${model} nicht: Es würde nichts getippt. Wählen Sie eine andere Sprache oder ein Whisper-Modell.`,
   },
@@ -1491,7 +1491,7 @@ const de: Messages = {
     disable: "Deaktivieren",
     enable: "Aktivieren",
     biasUnavailable: (model: string) =>
-      `Mit ${model} korrigiert das Wörterbuch Wörter nach der Transkription, hilft aber nicht bei der Erkennung (dieser Hinweis wirkt nur bei Whisper-Modellen). Tragen Sie unter „Gesprochene Varianten“ ein, wie das Modell jedes Wort schreibt.`,
+      `Mit ${model} korrigiert das Wörterbuch Wörter nach der Transkription, hilft aber nicht bei der Erkennung (dieser Hinweis wirkt nur bei Whisper- und TinyASR-Modellen). Tragen Sie unter „Gesprochene Varianten“ ein, wie das Modell jedes Wort schreibt.`,
   },
   snippets: {
     ...fr.snippets,
@@ -1714,8 +1714,8 @@ const it: Messages = {
     startMinimized: "Avvia ridotto a icona",
     dictationSounds: "Suoni di dettatura",
     copyToClipboard: "Copia anche negli appunti",
-    languageLimited: (model: string) =>
-      `${model} capisce 14 lingue; le altre restano disattivate finché è il modello attivo.`,
+    languageLimited: (model: string, count: number) =>
+      `${model} capisce ${count} lingue; le altre restano disattivate finché è il modello attivo.`,
     languageUnsupported: (model: string) =>
       `La lingua scelta non funziona con ${model}: non verrebbe scritto nulla. Scegli un'altra lingua o un modello Whisper.`,
   },
@@ -1795,7 +1795,7 @@ const it: Messages = {
     disable: "Disattiva",
     enable: "Attiva",
     biasUnavailable: (model: string) =>
-      `Con ${model}, il dizionario corregge le parole dopo la trascrizione, ma non aiuta il riconoscimento (questo suggerimento funziona solo con i modelli Whisper). Aggiungi in "Varianti pronunciate" come il modello scrive ogni parola.`,
+      `Con ${model}, il dizionario corregge le parole dopo la trascrizione, ma non aiuta il riconoscimento (questo suggerimento funziona solo con i modelli Whisper e TinyASR). Aggiungi in "Varianti pronunciate" come il modello scrive ogni parola.`,
   },
   snippets: {
     ...fr.snippets,
@@ -2017,8 +2017,8 @@ const ja: Messages = {
     startMinimized: "最小化して起動",
     dictationSounds: "音声入力の効果音",
     copyToClipboard: "クリップボードにもコピー",
-    languageLimited: (model: string) =>
-      `${model} は 14 言語に対応しています。このモデルを使っている間、ほかの言語は選べません。`,
+    languageLimited: (model: string, count: number) =>
+      `${model} は ${count} 言語に対応しています。このモデルを使っている間、ほかの言語は選べません。`,
     languageUnsupported: (model: string) =>
       `選んだ言語は ${model} では使えないため、何も入力されません。別の言語か Whisper モデルを選んでください。`,
   },
@@ -2088,7 +2088,7 @@ const ja: Messages = {
     disable: "無効化",
     enable: "有効化",
     biasUnavailable: (model: string) =>
-      `${model} では、辞書は文字起こし後に単語を修正しますが、認識そのものは補助できません（このヒントは Whisper モデルのみ）。モデルが書く表記を「話し方のバリエーション」に追加してください。`,
+      `${model} では、辞書は文字起こし後に単語を修正しますが、認識そのものは補助できません（このヒントは Whisper と TinyASR のモデルのみ）。モデルが書く表記を「話し方のバリエーション」に追加してください。`,
   },
   snippets: {
     ...en.snippets,
@@ -2310,7 +2310,8 @@ const zh: Messages = {
     startMinimized: "启动时最小化",
     dictationSounds: "听写提示音",
     copyToClipboard: "同时复制到剪贴板",
-    languageLimited: (model: string) => `${model} 支持 14 种语言；作为当前模型时，其他语言不可选。`,
+    languageLimited: (model: string, count: number) =>
+      `${model} 支持 ${count} 种语言；作为当前模型时，其他语言不可选。`,
     languageUnsupported: (model: string) =>
       `所选语言无法用于 ${model}，不会输入任何内容。请换一种语言或使用 Whisper 模型。`,
   },
@@ -2379,7 +2380,7 @@ const zh: Messages = {
     disable: "停用",
     enable: "启用",
     biasUnavailable: (model: string) =>
-      `使用 ${model} 时，词典会在转写后修正词语，但无法帮助识别（此提示仅适用于 Whisper 模型）。请在“口语变体”中添加模型写出的形式。`,
+      `使用 ${model} 时，词典会在转写后修正词语，但无法帮助识别（此提示仅适用于 Whisper 和 TinyASR 模型）。请在“口语变体”中添加模型写出的形式。`,
   },
   snippets: {
     ...ja.snippets,

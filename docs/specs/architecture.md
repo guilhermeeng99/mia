@@ -356,6 +356,9 @@ AGPL**. The core stack is permissive: whisper.cpp (MIT), Whisper model weights (
 PTT hotkey) and Tauri's built-in **tray-icon feature** (the system tray) — both permissive,
 shipped under the Tauri umbrella. Native engines run
 in-process (statically/dynamically linked permissive code) or as separate-process sidecars.
+Vendored source keeps its own license file: **TinyASR** (© its authors, Apache-2.0) in
+`app/src-tauri/vendor/tinyasr/` ([ADR-013](#adr-013-tinyasr-in-process-third-stt-engine)); only the
+Apache-2.0 code is used, never the GPL release on crates.io.
 
 **Consequences.**
 - ✅ MIA can be distributed freely with no copyleft contamination.
@@ -416,7 +419,8 @@ mirrors whisper-server's.
   Cohere understands **14 languages** (ar, de, el, en, es, fr, it, ja, ko, nl, pl, pt, vi, zh); any
   other code makes it return an empty transcript with HTTP 200, so the engine refuses it before the
   request and the UI disables the other languages while a Cohere model is active. Cohere ignores an
-  initial prompt, so the dictionary's **bias prompt is Whisper-only**; the post-transcript replacement
+  initial prompt, so **no bias is sent to Cohere** (Whisper takes it as a prompt, TinyASR as context
+  phrases — [ADR-013](#adr-013-tinyasr-in-process-third-stt-engine)); the post-transcript replacement
   applies to every model.
 - **Windows first; macOS since 2026-12-27.** On Apple Silicon the pinned `macos-arm64` build (~19 MB,
   same v0.8.57 release, Metal shaders embedded) is the only one needed: it is already the GPU build.
@@ -439,6 +443,44 @@ existing sidecar machinery with no new crate and no build toolchain.
   variants instead.
 - ⚠️ The 2B model is slow on CPU; it is meant for the Cohere GPU engine (or a Mac).
 - ⚠️ The first Cohere load on a Mac takes ~11–13 s while Metal compiles its shaders; they are cached.
+
+### ADR-013: TinyASR in process (third STT engine)
+**Status:** Accepted · 2026-12-31
+
+**Context.** **TinyASR** (Apache-2.0) is a dependency-free Rust library with quantized INT4 recognizers
+of ~30–38 MB per language pack, its own language identifier (tinylid) and Silero VAD. It fits where
+Whisper `small` is too big a download or too slow on an older CPU. It gives up accuracy for that.
+
+**Decision.** Offer TinyASR as an **optional engine** (`tinyasr` in the catalog); Whisper stays the
+default.
+- **Vendored, linked in.** The reviewed source is copied to `app/src-tauri/vendor/tinyasr/`
+  (commit and local changes in its `VENDORED.md`) and used as a path dependency: a git dependency
+  would clone gigabytes of models, and the `tinyasr` 0.1.0 on crates.io is GPL
+  ([ADR-010](#adr-010-licensing--mit-app-permissive-deps-only)). It alone is built with `opt-level = 3`.
+- **No sidecar.** `tinyasr_engine.rs` keeps the models in MIA's memory, warm
+  ([ADR-004](#adr-004-warmresident-stt-for-live-dictation)); audio is passed as a slice
+  ([ADR-001](#adr-001-native-on-device-privacy-first)). CPU only, up to 4 threads, every platform.
+- **Two language packs.** `en-es-it-pt` serves pt, es and it; `en-ru-uk` serves en, ru and uk (upstream
+  does not recommend English from any other pack). With Automatic, tinylid picks among those six.
+- **Files pinned twice.** Two packs, tinylid and the ONNX Silero VAD come gzipped from one pinned
+  Hugging Face revision (~68 MiB download, ~78 MiB on disk). The SHA-256 of each `.gz` is checked
+  on download, then the SHA-256 and size of the unpacked file.
+- **Upstream gaps worked around.** 0.5 s of silence before and 0.3 s after each utterance (audio that
+  opens mid-speech decodes empty, issue #107); an empty beam-search result gets one greedy pass
+  (issues #160, #165). The optional paragraph model (tinypar) is not loaded.
+- **Dictionary bias** goes in as context phrases.
+
+**Why not a sidecar.** There is no upstream server to reuse, and the library is small, pure Rust and
+needs no build toolchain of its own.
+
+**Consequences.**
+- ✅ The smallest model MIA offers: no engine download, ready in about a second or less. On an Apple
+  M5, a 3–4 s phrase of synthetic speech took 0.1–0.3 s (release build).
+- ✅ Nothing is added to the installer beyond the library's code.
+- ⚠️ No isolation: unlike a sidecar, a crash inside the library takes MIA down (release builds use
+  `panic = "abort"`). The model files are hash-pinned.
+- ⚠️ Six languages (pt, en, es, it, ru, uk), and lower accuracy than the other models.
+- ⚠️ A young upstream to review again on every update (source commit and model revision).
 
 ---
 

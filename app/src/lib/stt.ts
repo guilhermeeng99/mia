@@ -1,9 +1,9 @@
 import { type Channel, invoke } from "@tauri-apps/api/core";
 
-/** Which speech engine runs a model: the Whisper engine or the Cohere Transcribe 2 engine. */
-export type SttEngine = "whisper" | "cohere";
+/** Which speech engine runs a model: Whisper, Cohere Transcribe 2 or TinyASR (CPU only). */
+export type SttEngine = "whisper" | "cohere" | "tinyAsr";
 
-/** A speech model offered in the picker (Whisper or Cohere); mirrors Rust `stt::WhisperModel`. */
+/** A speech model offered in the picker, of any engine; mirrors Rust `stt::WhisperModel`. */
 export interface WhisperModel {
   id: string;
   label: string;
@@ -14,7 +14,7 @@ export interface WhisperModel {
   engine: SttEngine;
   /** Dictation languages it understands; `null` means any Whisper language. */
   languages: string[] | null;
-  /** Whether the dictionary bias prompt reaches recognition (Whisper only). */
+  /** Whether the dictionary bias reaches recognition (Whisper and TinyASR). */
   supportsBias: boolean;
 }
 
@@ -48,7 +48,7 @@ export function listWhisperModels(): Promise<WhisperModel[]> {
   return invoke<WhisperModel[]>("list_whisper_models");
 }
 
-/** Download a model (and the Silero VAD once) to app-data; resolves to the model path. */
+/** Download a model (and what its engine needs) to app-data; resolves to the model path. */
 export function downloadWhisperModel(
   model: string,
   onProgress: Channel<DownloadProgress>,

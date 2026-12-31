@@ -29,7 +29,7 @@
   let trailingPeriod = $state<"inherit" | "on" | "off">("inherit");
   let error = $state<string | null>(null);
 
-  // With a Cohere model only 14 languages work; the others are shown disabled.
+  // Cohere and TinyASR understand a fixed list; the other languages are shown disabled.
   const languageOptions = $derived(
     perAppLanguageOptions($i18n).map((o) => ({
       ...o,

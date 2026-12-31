@@ -492,11 +492,12 @@ fn run_dictation_tail(
     crate::dlog!("[dictation] warm engine ready (model={})", s.model.model);
     let stt_start = crate::persist::now_ms();
     let lang = stt_lang(lang_pref);
-    // Snapshot the dictionary once: its bias terms become Whisper's initial prompt
+    // Snapshot the dictionary once: its bias terms become the engine's recognition hint
     // (spelling nudge) AND the post-STT replacement set (custom-dictionary.md).
     let (entries, dsettings) = dict.snapshot()?;
-    // Only Whisper reads an initial prompt; with a Cohere model the dictionary works
-    // through the post-transcript replacement alone (custom-dictionary.md Rule 13).
+    // Whisper takes it as initial prompt and TinyASR as context phrases; with a Cohere
+    // model the dictionary works through the post-transcript replacement alone
+    // (custom-dictionary.md Rule 13).
     let bias = if crate::stt_catalog::model_supports_bias(&s.model.model) {
         crate::dictionary::build_bias_prompt(&entries, &dsettings)
     } else {

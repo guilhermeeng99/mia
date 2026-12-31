@@ -55,6 +55,8 @@ app/
       stt.rs           #   warm whisper (whisper-server sidecar = MVP default; whisper-rs in-process later)
       stt_catalog.rs   #   model registry (Whisper + Cohere families), languages, bias support
       crispasr.rs      #   CrispASR sidecar for Cohere Transcribe 2 (args, request fields, parser, pinned assets)
+      tinyasr_engine.rs #  TinyASR in process, CPU only (vendored crate in vendor/tinyasr, ADR-013)
+      model_files.rs   #   model files on disk: SHA-256, gzip, delete
       cleanup.rs       #   deterministic rule-based cleanup (fillers, spoken punctuation, …)
       inject.rs        #   Windows text injection (enigo SendInput + arboard clipboard fallback)
       hotkey.rs        #   global push-to-talk (tauri-plugin-global-shortcut)
