@@ -1,7 +1,7 @@
 <script lang="ts">
   import { Channel } from "@tauri-apps/api/core";
   import { onMount } from "svelte";
-  import { languageSupported } from "../activeModel";
+  import { languageSupported,languageReady } from "../activeModel";
   import { isMicPermissionDenied, openMicPrivacy, testMicrophone } from "../audio";
   import { formatAccelerator, getHotkey } from "../hotkey";
   import { i18n } from "../i18n";
@@ -87,7 +87,7 @@
     try {
       const ch = new Channel<DownloadProgress>();
       ch.onmessage = (p) => (progress = Math.round(p.percent));
-      await downloadWhisperModel(id, ch);
+      await downloadWhisperModel(id, ch, dictationLanguage);
       await selectModel(id);
       await refreshModels();
     } catch (e) {
@@ -123,7 +123,7 @@
       .filter((m) => languageSupported(m, dictationLanguage))
       .sort((a, b) => Number(b.id === selectedModel) - Number(a.id === selectedModel)),
   );
-  const hasSelectedModel = $derived(models.some((m) => m.id === selectedModel && m.downloaded));
+  const hasSelectedModel = $derived(offeredModels.some((m) => m.id === selectedModel && m.downloaded && languageReady(m,dictationLanguage)));
 </script>
 
 <main class="grid min-h-full place-items-center bg-canvas px-6 py-8 font-body text-charcoal">
@@ -195,10 +195,10 @@
                   {#if model.recommended}<Pill tone="accent">{$i18n.generic.recommended}</Pill>{/if}
                   {#if model.languages}<Pill tone="neutral">{$i18n.models.languagesPill(model.languages.length)}</Pill>{/if}
                 </div>
-                <span class="text-body text-ink-soft">{model.sizeMb} MB</span>
+                <span class="text-body text-ink-soft">{(model.downloaded ? 0 : model.sizeMb) + (model.missingPacks[dictationLanguage] ?? 0) || model.sizeMb} MB</span>
               </div>
               <div class="shrink-0">
-                {#if model.downloaded}
+                {#if model.downloaded && languageReady(model,dictationLanguage)}
                   {#if selectedModel === model.id}
                     <Pill tone="success">✓ {$i18n.onboarding.selectedInUse}</Pill>
                   {:else}

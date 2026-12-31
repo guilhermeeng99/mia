@@ -228,26 +228,11 @@ fn today_days() -> i64 {
 }
 
 pub(crate) fn stt_lang(lang: DefaultLanguage) -> Option<String> {
-    match lang {
-        DefaultLanguage::Auto => None,
-        DefaultLanguage::Pt => Some("pt".to_string()),
-        DefaultLanguage::En => Some("en".to_string()),
-        DefaultLanguage::Es => Some("es".to_string()),
-        DefaultLanguage::Fr => Some("fr".to_string()),
-        DefaultLanguage::De => Some("de".to_string()),
-        DefaultLanguage::It => Some("it".to_string()),
-        DefaultLanguage::Nl => Some("nl".to_string()),
-        DefaultLanguage::Pl => Some("pl".to_string()),
-        DefaultLanguage::Ru => Some("ru".to_string()),
-        DefaultLanguage::Uk => Some("uk".to_string()),
-        DefaultLanguage::Tr => Some("tr".to_string()),
-        DefaultLanguage::Ar => Some("ar".to_string()),
-        DefaultLanguage::Hi => Some("hi".to_string()),
-        DefaultLanguage::Id => Some("id".to_string()),
-        DefaultLanguage::Ja => Some("ja".to_string()),
-        DefaultLanguage::Ko => Some("ko".to_string()),
-        DefaultLanguage::Zh => Some("zh".to_string()),
+    if lang == DefaultLanguage::Auto {
+        return None;
     }
+    // Settings serialize unit variants directly to the backend language codes.
+    serde_json::to_value(lang).ok()?.as_str().map(str::to_owned)
 }
 
 /// The rule set for the cleanup: the pinned language, or with Automatic the one the

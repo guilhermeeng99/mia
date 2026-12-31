@@ -8,25 +8,113 @@ export type { ActivationMode, HotkeyConfig };
 // Typed mirror of the Rust `settings::Settings` tree (serde camelCase). The Hub
 // reads via getSettings and PATCHes whole groups via updateSettings.
 
-export type DefaultLanguage =
-  | "auto"
-  | "pt"
-  | "en"
-  | "es"
-  | "fr"
-  | "de"
-  | "it"
-  | "nl"
-  | "pl"
-  | "ru"
-  | "uk"
-  | "tr"
-  | "ar"
-  | "hi"
-  | "id"
-  | "ja"
-  | "ko"
-  | "zh";
+export const languageCodes = [
+  "af",
+  "am",
+  "ar",
+  "as",
+  "az",
+  "ba",
+  "be",
+  "bg",
+  "bn",
+  "bo",
+  "br",
+  "bs",
+  "ca",
+  "ckb",
+  "cs",
+  "cy",
+  "da",
+  "de",
+  "el",
+  "en",
+  "es",
+  "et",
+  "eu",
+  "fa",
+  "fi",
+  "fo",
+  "fr",
+  "gl",
+  "gu",
+  "ha",
+  "haw",
+  "he",
+  "hi",
+  "hr",
+  "ht",
+  "hu",
+  "hy",
+  "id",
+  "is",
+  "it",
+  "ja",
+  "jw",
+  "ka",
+  "kk",
+  "km",
+  "kmr",
+  "kn",
+  "ko",
+  "ky",
+  "la",
+  "lb",
+  "ln",
+  "lo",
+  "lt",
+  "lv",
+  "mg",
+  "mi",
+  "mk",
+  "ml",
+  "mn",
+  "mr",
+  "ms",
+  "mt",
+  "my",
+  "ne",
+  "nl",
+  "nn",
+  "no",
+  "oc",
+  "or",
+  "pa",
+  "pl",
+  "ps",
+  "pt",
+  "ro",
+  "ru",
+  "sa",
+  "sd",
+  "si",
+  "sk",
+  "sl",
+  "sn",
+  "so",
+  "sq",
+  "sr",
+  "su",
+  "sv",
+  "sw",
+  "ta",
+  "te",
+  "tg",
+  "th",
+  "tk",
+  "tl",
+  "tr",
+  "tt",
+  "uk",
+  "ur",
+  "uz",
+  "vi",
+  "yi",
+  "yo",
+  "yue",
+  "zh",
+] as const;
+export type DefaultLanguage = "auto" | (typeof languageCodes)[number];
 export type UiLanguagePreference = "system" | "pt" | "en" | "es" | "fr" | "de" | "it" | "ja" | "zh";
 export type Engine = "cpu" | "cuda";
 export type HudPosition = "caret" | "bottomCenter" | "bottomRight";

@@ -31,7 +31,7 @@ download-gate UX as the Hub model controls.
   flip it silently (ADR-001 — no hidden privileged behavior).
 - **Latency-friendly default model.** We pre-select **`cohere-transcribe-2-nano`** for the first
   download (the best balance of accuracy, latency and size) and clearly label sizes so the user can
-  choose `cohere-transcribe-2`, `large-v3-turbo` (~99 languages, dictionary bias) or `tinyasr`
+  choose `cohere-transcribe-2`, `large-v3-turbo` (100 languages, dictionary bias) or `tinyasr`
   (smallest). Where no CrispASR build is pinned, Cohere is not offered and the default is
   `large-v3-turbo`; defaults and rationale live in [speech-to-text.md](speech-to-text.md) (ADR-007).
 - **GPU is an optional offer, never a blocker.** The NVIDIA CUDA engine step only appears if a GPU is

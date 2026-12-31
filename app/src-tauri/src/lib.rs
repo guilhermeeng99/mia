@@ -32,6 +32,7 @@ pub mod stt;
 pub mod stt_catalog;
 pub mod text_match;
 mod tinyasr_engine;
+mod tinyasr_packs;
 pub mod tray;
 pub mod vad;
 pub mod win32;

@@ -30,7 +30,7 @@ use tauri::{AppHandle, Manager, State};
 use crate::crispasr;
 use crate::model_files::{self, file_matches_size, remove_invalid_file, verify_file_sha256};
 use crate::stt_catalog::{self, ModelDef, ModelFamily, ModelFile};
-use crate::tinyasr_engine;
+use crate::{tinyasr_engine, tinyasr_packs};
 
 /// Silero VAD model — passed to the warm engine (`server_args` / `crispasr::server_args` → `--vad-model`) for
 /// server-side silence gating / anti-hallucination, NOT to `vad.rs` (which is a pure
@@ -56,8 +56,9 @@ pub struct WhisperModel {
     recommended: bool,
     /// Which engine runs it (`whisper` | `cohere` | `tinyAsr`).
     engine: ModelFamily,
-    /// Dictation languages it understands; `None` = any Whisper language.
-    languages: Option<Vec<String>>,
+    languages: &'static [&'static str],
+    /// Language → additional MiB needed beyond the base model.
+    missing_packs: std::collections::BTreeMap<&'static str, u64>,
     /// Whether the dictionary bias reaches recognition (Whisper and TinyASR).
     supports_bias: bool,
 }
@@ -458,8 +459,12 @@ fn model_entry(m: &ModelDef, dir: &Path, crisp_ready: bool) -> WhisperModel {
         downloaded: valid_downloaded_model(dir, m.id, crisp_ready),
         recommended: m.recommended,
         engine: m.family,
-        languages: stt_catalog::supported_languages(m.family)
-            .map(|codes| codes.iter().map(|c| c.to_string()).collect()),
+        languages: stt_catalog::supported_languages(m.family),
+        missing_packs: if m.family == ModelFamily::TinyAsr {
+            tinyasr_packs::missing(dir)
+        } else {
+            Default::default()
+        },
         supports_bias: stt_catalog::supports_bias_prompt(m.family),
     }
 }
@@ -472,23 +477,24 @@ pub async fn download_whisper_model(
     stt: State<'_, SttState>,
     settings: State<'_, crate::settings::SettingsState>,
     model: String,
+    language: Option<String>,
     on_progress: Channel<DownloadProgress>,
 ) -> Result<String, String> {
     let def = offered_def(&model)?;
     let dir = models_dir(&app)?;
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
 
+    let extra = language
+        .as_deref()
+        .filter(|_| def.family == ModelFamily::TinyAsr)
+        .and_then(tinyasr_packs::optional);
+    let already_installed = model_files::all_installed(&dir, def.files);
     let dest_str = dir.join(def.files[0].file).to_string_lossy().into_owned();
-    let engine_dirs = if def.family == ModelFamily::Cohere {
-        Some(crisp_dirs(&app)?)
-    } else {
-        None
-    };
+    let engine_dirs =
+        if def.family == ModelFamily::Cohere { Some(crisp_dirs(&app)?) } else { None };
     let cancelled = {
-        let mut downloads = stt
-            .downloads
-            .lock()
-            .map_err(|_| "stt download state poisoned".to_string())?;
+        let mut downloads =
+            stt.downloads.lock().map_err(|_| "stt download state poisoned".to_string())?;
         if downloads.contains_key(&model) {
             return Err(format!("download already running: {model}"));
         }
@@ -499,8 +505,11 @@ pub async fn download_whisper_model(
     let cleanup_model = model.clone();
     let task_cancelled = cancelled.clone();
     let result = tauri::async_runtime::spawn_blocking(move || {
-        let fetched = fetch_model_files(def, &dir, engine_dirs, &on_progress, &task_cancelled);
-        discard_if_cancelled(def, &dir, &task_cancelled);
+        let fetched =
+            fetch_model_files(def, extra, &dir, engine_dirs, &on_progress, &task_cancelled);
+        if !already_installed {
+            discard_if_cancelled(def, &dir, &task_cancelled);
+        }
         fetched
     })
     .await
@@ -536,6 +545,7 @@ fn discard_if_cancelled(def: &ModelDef, dir: &Path, cancelled: &AtomicBool) {
 /// a CrispASR build for a Cohere model (unless one is installed), then the model's files.
 fn fetch_model_files(
     def: &ModelDef,
+    extra: Option<&ModelFile>,
     dir: &Path,
     engine_dirs: Option<(PathBuf, PathBuf)>,
     progress: &Channel<DownloadProgress>,
@@ -548,9 +558,11 @@ fn fetch_model_files(
     if let Some((cpu_dir, cuda_dir)) = engine_dirs {
         ensure_crisp_engine(&cpu_dir, &cuda_dir, cancelled)?;
     }
-    let whole = def.download_bytes();
+    let base = (!model_files::all_installed(dir, def.files) || extra.is_none()).then_some(def);
+    let whole =
+        base.map_or(0, ModelDef::download_bytes) + extra.map_or(0, ModelFile::download_bytes);
     let mut before = 0;
-    for file in def.files {
+    for file in base.into_iter().flat_map(|m| m.files).chain(extra) {
         let report = |in_file, _| {
             let _ = progress.send(model_progress(before, in_file, whole));
         };
@@ -606,26 +618,25 @@ pub fn delete_whisper_model(
 ) -> Result<(), String> {
     let def = stt_catalog::model_def(&model).ok_or_else(|| format!("unknown model: {model}"))?;
     {
-        let downloads = stt
-            .downloads
-            .lock()
-            .map_err(|_| "stt download state poisoned".to_string())?;
+        let downloads =
+            stt.downloads.lock().map_err(|_| "stt download state poisoned".to_string())?;
         if downloads.contains_key(&model) {
             return Err(format!("download in progress: {model}"));
         }
     }
 
     {
-        let mut engine = stt
-            .engine
-            .lock()
-            .map_err(|_| "stt state poisoned".to_string())?;
+        let mut engine = stt.engine.lock().map_err(|_| "stt state poisoned".to_string())?;
         if engine.as_ref().is_some_and(|warm| warm.model == model) {
             *engine = None;
         }
     }
 
-    model_files::delete(&models_dir(&app)?, def.files)
+    let dir = models_dir(&app)?;
+    if def.family == ModelFamily::TinyAsr {
+        tinyasr_packs::delete(&dir)?;
+    }
+    model_files::delete(&dir, def.files)
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -806,7 +817,9 @@ fn crisp_exe(app: &AppHandle) -> Result<(PathBuf, bool), String> {
     pick_crisp_exe(&cpu_dir, &cuda_dir)
         // The macOS base build always runs on Metal, so it is GPU too.
         .map(|(exe, cuda)| (exe, cuda || cfg!(target_os = "macos")))
-        .ok_or_else(|| "engine not downloaded: CrispASR (download the Cohere model again)".to_string())
+        .ok_or_else(|| {
+            "engine not downloaded: CrispASR (download the Cohere model again)".to_string()
+        })
 }
 
 /// Make sure a CrispASR build exists before a Cohere model is usable: keep an

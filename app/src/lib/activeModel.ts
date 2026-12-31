@@ -28,5 +28,10 @@ export async function refreshActiveModel(): Promise<WhisperModel | null> {
 /** Whether a dictation-language value works with the model (`auto` / `inherit` always do). */
 export function languageSupported(model: WhisperModel | null, value: string): boolean {
   if (value === "auto" || value === "inherit") return true;
-  return !model?.languages || model.languages.includes(value);
+  return !model || model.languages.includes(value);
+}
+
+/** The catalog includes optional packs. Only installed languages may be pinned. */
+export function languageReady(model: WhisperModel | null, value: string): boolean {
+  return languageSupported(model, value) && !model?.missingPacks[value];
 }

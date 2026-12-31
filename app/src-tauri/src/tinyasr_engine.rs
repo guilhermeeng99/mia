@@ -2,7 +2,9 @@
 //! sidecar — the vendored `tinyasr` crate (`vendor/tinyasr`) holds the models in MIA's own
 //! memory and recognizes on the CPU. An utterance never leaves memory (ADR-001).
 
-use std::path::Path;
+use crate::tinyasr_packs;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
 
 use tinyasr::{lid, Models, Transcription, Word, DEFAULT_BEAM, DEFAULT_CONTEXT_SCORE, SAMPLE_RATE};
 
@@ -22,13 +24,14 @@ const TAIL_SILENCE: usize = SAMPLE_RATE as usize * 3 / 10;
 /// them in the list, one short Portuguese word ("Não") came out in Cyrillic.
 const DETECTABLE: &[&str] = &["pt", "en", "es", "it"];
 
-/// The two recognizer files MIA installs.
+/// The two base packs and the optional language file.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Pack {
     /// `en-es-it-pt`
     Latin,
     /// `en-ru-uk`
     Cyrillic,
+    Additional(&'static str),
 }
 
 /// The pack that recognizes `language` (a plain code, never "pt-BR"). English goes to the
@@ -37,14 +40,16 @@ fn pack_for(language: &str) -> Option<Pack> {
     match language {
         "pt" | "es" | "it" => Some(Pack::Latin),
         "en" | "ru" | "uk" => Some(Pack::Cyrillic),
-        _ => None,
+        _ => tinyasr_packs::optional(language).map(|file| Pack::Additional(file.file)),
     }
 }
 
 /// Every TinyASR model, loaded once and kept warm (ADR-004). Read-only after loading.
 pub struct Engine {
-    latin: Models,
-    cyrillic: Models,
+    latin: Arc<Models>,
+    cyrillic: Arc<Models>,
+    dir: PathBuf,
+    extra: Mutex<Option<(&'static str, Arc<Models>)>>,
     detector: lid::Model,
 }
 
@@ -53,10 +58,24 @@ impl Engine {
     pub fn load(dir: &Path) -> Result<Engine, String> {
         let threads = thread_count(std::thread::available_parallelism().map_or(1, |n| n.get()));
         Ok(Engine {
-            latin: load_pack(dir, TINYASR_LATIN_FILE, threads)?,
-            cyrillic: load_pack(dir, TINYASR_CYRILLIC_FILE, threads)?,
+            latin: Arc::new(load_pack(dir, TINYASR_LATIN_FILE, threads)?),
+            cyrillic: Arc::new(load_pack(dir, TINYASR_CYRILLIC_FILE, threads)?),
+            dir: dir.into(),
+            extra: Mutex::new(None),
             detector: load_detector(dir, threads)?,
         })
+    }
+
+    // Keep memory bounded even if the user has downloaded every language.
+    fn additional(&self, file: &'static str) -> Result<Arc<Models>, String> {
+        let mut cache = self.extra.lock().map_err(|_| "TinyASR pack lock failed")?;
+        if let Some((_, models)) = cache.as_ref().filter(|(name, _)| *name == file) {
+            return Ok(models.clone());
+        }
+        let threads = thread_count(std::thread::available_parallelism().map_or(1, |n| n.get()));
+        let models = Arc::new(load_pack(&self.dir, file, threads)?);
+        *cache = Some((file, models.clone()));
+        Ok(models)
     }
 
     /// Transcribe 16 kHz mono PCM. `language` None detects it, and only then does the
@@ -77,13 +96,16 @@ impl Engine {
         };
         let code = language.or(detected.as_deref()).unwrap_or_default();
         let models = match pack_for(code) {
-            Some(Pack::Latin) => &self.latin,
-            Some(Pack::Cyrillic) => &self.cyrillic,
+            Some(Pack::Latin) => self.latin.clone(),
+            Some(Pack::Cyrillic) => self.cyrillic.clone(),
+            Some(Pack::Additional(file)) => self.additional(file)?,
             None => return Err(format!("TinyASR engine failed: no model for language {code}")),
         };
         let audio = pad_with_silence(samples);
         let phrases = bias_phrases(bias);
-        let text = with_greedy_retry(|beam| recognize(models, code, &audio, &phrases, beam))?;
+        let text = with_greedy_retry(|beam| {
+            recognize(&models, tinyasr_packs::decoder_code(code), &audio, &phrases, beam)
+        })?;
         Ok(Transcript { text: without_trailing_ellipsis(text), language: detected })
     }
 
@@ -193,7 +215,8 @@ mod tests {
             assert_eq!(pack_for(code), Some(Pack::Cyrillic), "{code}");
         }
         assert_eq!(pack_for("pt-BR"), None);
-        assert_eq!(pack_for("fr"), None);
+        assert_eq!(pack_for("hi"), Some(Pack::Additional("hi-mr-ur.tzf")));
+        assert_eq!(pack_for("zz"), None);
         assert!(TINYASR_LANGUAGES.iter().all(|code| pack_for(code).is_some()));
     }
 
@@ -320,8 +343,18 @@ mod tests {
         let engine = Engine::load(Path::new(&dir)).unwrap();
         eprintln!("loaded in {:?}", started.elapsed());
         let cases = [
-            ("Luciana", "pt", "Bom dia, hoje eu preciso enviar o relatório para a equipe.", "relatório"),
-            ("Samantha", "en", "Good morning, today I need to send the report to the team.", "report"),
+            (
+                "Luciana",
+                "pt",
+                "Bom dia, hoje eu preciso enviar o relatório para a equipe.",
+                "relatório",
+            ),
+            (
+                "Samantha",
+                "en",
+                "Good morning, today I need to send the report to the team.",
+                "report",
+            ),
         ];
         for (voice, code, said, keyword) in cases {
             let audio = spoken(voice, said);
@@ -342,5 +375,16 @@ mod tests {
         let silence = engine.transcribe(&vec![0.0; 16_000], None, None).unwrap();
         assert_eq!(silence.text, "");
         assert_eq!(engine.transcribe(&vec![0.0; 16_000], Some("pt"), None).unwrap().text, "");
+    }
+    #[cfg(target_os = "macos")]
+    #[test]
+    #[ignore = "requires unpacked base and Hindi packs plus macOS Lekha"]
+    fn tinyasr_hindi() {
+        let dir = std::env::var("MIA_TINYASR_DIR").unwrap();
+        let engine = Engine::load(Path::new(&dir)).unwrap();
+        let speech = spoken("Lekha", "नमस्ते आज मौसम बहुत अच्छा है और मैं अपने दोस्तों के साथ बाजार जा रहा हूँ");
+        let heard = engine.transcribe(&speech, Some("hi"), None).unwrap();
+        eprintln!("{}", heard.text);
+        assert!(heard.text.contains("मौसम"));
     }
 }

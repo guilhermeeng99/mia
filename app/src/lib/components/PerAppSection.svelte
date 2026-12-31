@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { activeModel, languageSupported, refreshActiveModel } from "../activeModel";
+  import { activeModel, languageReady, refreshActiveModel } from "../activeModel";
   import { i18n, perAppLanguageOptions } from "../i18n";
   import type { InjectMode } from "../inject";
   import {
@@ -33,7 +33,8 @@
   const languageOptions = $derived(
     perAppLanguageOptions($i18n).map((o) => ({
       ...o,
-      disabled: !languageSupported($activeModel, o.value),
+      label: $activeModel?.missingPacks[o.value] ? o.label + " ↓ " + $activeModel.missingPacks[o.value] + " MB" : o.label,
+      disabled: !languageReady($activeModel, o.value),
     })),
   );
 
@@ -126,7 +127,7 @@
       <li class="flex items-center gap-3 rounded-card border-2 border-charcoal bg-canvas px-4 py-2.5">
         <span class="text-body-lg font-bold">{s.matchExe}</span>
         <span class="truncate text-body text-ink-soft">→ {describe(s)}</span>
-        {#if s.language && !languageSupported($activeModel, s.language)}
+        {#if s.language && !languageReady($activeModel, s.language)}
           <Pill tone="danger">{$i18n.perApp.languageUnsupported}</Pill>
         {/if}
         <Button variant="ghost" size="sm" onclick={() => remove(s.matchExe)}>{$i18n.generic.remove}</Button>

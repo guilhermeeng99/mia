@@ -18,7 +18,7 @@
   import {
     activeModel,
     dictationLanguage,
-    languageSupported,
+    languageReady,
     refreshActiveModel,
   } from "../../activeModel";
   import { dictationLanguageOptions, i18n } from "../../i18n";
@@ -72,11 +72,12 @@
   const languageOptions = $derived(
     dictationLanguageOptions($i18n).map((o) => ({
       ...o,
-      disabled: !languageSupported($activeModel, o.value),
+      label: $activeModel?.missingPacks[o.value] ? o.label + " ↓ " + $activeModel.missingPacks[o.value] + " MB" : o.label,
+      disabled: !languageReady($activeModel, o.value),
     })),
   );
   const languageBlocked = $derived(
-    general !== null && !languageSupported($activeModel, general.defaultLanguage),
+    general !== null && !languageReady($activeModel, general.defaultLanguage),
   );
 
   function fail(e: unknown) {
@@ -400,7 +401,9 @@
           onchange={setLanguage}
         />
       </Field>
-      {#if $activeModel?.languages}
+      {#if $activeModel?.engine === "tinyAsr"}
+        <p class="mt-2 text-body text-ink-soft">{$i18n.dictation.packHint}</p>
+      {:else if $activeModel?.languages}
         <p class="mt-2 text-body text-ink-soft">{$i18n.dictation.languageLimited($activeModel.label, $activeModel.languages.length)}</p>
       {/if}
       {#if languageBlocked && $activeModel}

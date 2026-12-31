@@ -1,3 +1,4 @@
+import { benchmark } from "./benchmarks";
 import type { WhisperModel } from "./stt";
 
 /** One 0–10 score; `measured` is false while it is still an estimate (shown with "≈"). */
@@ -7,23 +8,17 @@ export interface Score {
 }
 
 export interface ModelScores {
-  precision: Score;
+  precision: Score | null;
+  evidence: ReturnType<typeof benchmark>;
   speed: Score;
   lightness: Score;
-  overall: Score;
+  overall: Score | null;
 }
 
 /** The colour bands of the Models view: 8–10, 6–8, 4–6, below 4. */
 export type ScoreBand = "high" | "good" | "fair" | "low";
 
-/**
- * Facts behind a model's scores (docs/specs/speech-to-text.md, rule 19). `errorRate` is
- * words wrong per 100 on the first 200 pt-BR FLEURS test clips, every model measured
- * over the same audio with the same normaliser. `speedGpu` / `speedCpu` score a 14 s
- * phrase (0–10) on the GPU and CPU builds.
- */
 interface ScoreFacts {
-  errorRate: number;
   speedGpu: number;
   speedCpu: number;
   speedMeasured: boolean;
@@ -31,33 +26,26 @@ interface ScoreFacts {
 
 const FACTS: Record<string, ScoreFacts> = {
   "large-v3-turbo": {
-    errorRate: 3.9,
     speedGpu: 9,
     speedCpu: 4.5,
     speedMeasured: false,
   },
   "cohere-transcribe-2-nano": {
-    errorRate: 3.61,
     speedGpu: 10,
     speedCpu: 9.5,
     speedMeasured: true,
   },
   "cohere-transcribe-2": {
-    errorRate: 2.88,
     speedGpu: 9,
     speedCpu: 5,
     speedMeasured: true,
   },
   tinyasr: {
-    errorRate: 6.86,
     speedGpu: 10,
     speedCpu: 10,
     speedMeasured: true,
   },
 };
-
-/** Whisper covers ~99 languages; the catalog reports `languages: null` for "any". */
-export const WHISPER_LANGUAGE_COUNT = 99;
 
 /** Lightness is 10 up to this download (Cohere Nano, the recommended model). Fixed, so that a
  * smaller model does not lower every other model's score. */
@@ -65,34 +53,35 @@ const REFERENCE_SIZE_MB = 481;
 
 const WEIGHTS = { precision: 0.6, speed: 0.2, lightness: 0.2 } as const;
 
-/** The lowest error rate: that model's precision is 10, the others scale from it. */
-const BEST_ERROR_RATE = Math.min(...Object.values(FACTS).map((f) => f.errorRate));
-
-function precisionOf(facts: ScoreFacts): Score {
-  return { value: (10 * BEST_ERROR_RATE) / facts.errorRate, measured: true };
-}
-
 /**
  * The 0–10 scores of `model`, or `null` for a model without facts. `onGpu` picks the
  * speed it has on this PC right now.
  */
-export function modelScores(model: WhisperModel, onGpu: boolean): ModelScores | null {
+export function modelScores(
+  model: WhisperModel,
+  onGpu: boolean,
+  language: string,
+): ModelScores | null {
   const facts = FACTS[model.id];
   if (!facts) return null;
-  const precision = precisionOf(facts);
+  const evidence = model.languages.includes(language) ? benchmark(model.id, language) : null;
+  // An absolute scale avoids awarding 10 to the only measured model.
+  const precision = evidence
+    ? { value: Math.max(0, 10 - evidence.rate / 10), measured: true }
+    : null;
   const speed = { value: onGpu ? facts.speedGpu : facts.speedCpu, measured: facts.speedMeasured };
   const lightness = {
     value: Math.min(10, (10 * REFERENCE_SIZE_MB) / model.sizeMb),
     measured: true,
   };
-  const overall = {
+  const overall = precision && {
     value:
       WEIGHTS.precision * precision.value +
       WEIGHTS.speed * speed.value +
       WEIGHTS.lightness * lightness.value,
     measured: precision.measured && speed.measured,
   };
-  return { precision, speed, lightness, overall };
+  return { evidence, precision, speed, lightness, overall };
 }
 
 export function scoreBand(value: number): ScoreBand {

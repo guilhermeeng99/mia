@@ -1,7 +1,6 @@
 <script lang="ts">
-  import { dictationLanguageOptions, i18n } from "../i18n";
+  import { dictationLanguageOptions, i18n,languageName } from "../i18n";
   import { languageSupported } from "../activeModel";
-  import { WHISPER_LANGUAGE_COUNT } from "../modelScores";
   import type { WhisperModel } from "../stt";
 
   // The expanded part of a model card: languages, dictionary behaviour and what each
@@ -22,20 +21,12 @@
       .map((o) => o.value as string)
       .filter((code) => code !== "auto"),
   );
-  // Whisper reports no list ("any"): show the ones MIA can pin, then count the rest.
-  const languages = $derived(sortByName(model.languages ?? pickable));
-  const moreCount = $derived(model.languages ? 0 : WHISPER_LANGUAGE_COUNT - pickable.length);
+  const languages = $derived(sortByName(model.languages));
   const unsupported = $derived(
     sortByName(pickable.filter((code) => !languageSupported(model, code))),
   );
 
-  // Intl names the languages in the UI locale, including the ones MIA's picker lacks.
-  const names = $derived(new Intl.DisplayNames([$i18n.dateLocale], { type: "language" }));
-
-  function nameOf(code: string): string {
-    const name = names.of(code) ?? code;
-    return name.charAt(0).toLocaleUpperCase($i18n.dateLocale) + name.slice(1);
-  }
+  function nameOf(code:string) {return languageName($i18n,code);}
 
   function sortByName(codes: string[]): string[] {
     return [...codes].sort((a, b) => nameOf(a).localeCompare(nameOf(b), $i18n.dateLocale));
@@ -45,19 +36,19 @@
 <div {id} class="col-span-full flex flex-col gap-4 border-t-2 border-charcoal/20 pt-4 text-body">
   <section>
     <h3 class="font-bold">{$i18n.models.details.languages}</h3>
+    {#if model.engine === "tinyAsr"}
+      <p class="mt-2 text-ink-soft">{$i18n.dictation.packHint}</p>
+    {/if}
     <ul class="mt-2 flex flex-wrap gap-2">
       {#each languages as code (code)}
         <li
           class="rounded-pill border-2 border-charcoal px-3 py-0.5
                  {code === highlight ? 'bg-spring font-bold' : 'bg-surface'}"
         >
-          {nameOf(code)}
+          {nameOf(code)}{#if model.missingPacks[code]} ↓ {model.missingPacks[code]} MB{/if}
         </li>
       {/each}
     </ul>
-    {#if moreCount > 0}
-      <p class="mt-2 text-ink-soft">{$i18n.models.details.moreLanguages(moreCount)}</p>
-    {/if}
     {#if unsupported.length > 0}
       <p class="mt-2 text-ink-soft">
         {$i18n.models.details.unsupported(unsupported.map(nameOf).join(", "))}

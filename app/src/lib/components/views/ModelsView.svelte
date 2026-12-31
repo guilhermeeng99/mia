@@ -33,7 +33,6 @@
     formatSizeMb,
     modelScores,
     scoreBand,
-    WHISPER_LANGUAGE_COUNT,
     type ModelScores,
     type Score,
     type ScoreBand,
@@ -83,19 +82,21 @@
     return gpu?.downloaded ?? false;
   }
 
-  function scoreText(score: Score): string {
+  function scoreText(score: Score | null): string {
+    if (!score) return "—";
     return `${score.measured ? "" : "≈"}${formatScore(score.value, $i18n.dateLocale)}`;
   }
 
-  function scoreTitle(label: string, score: Score): string {
+  function scoreTitle(label: string, score: Score | null): string {
+    if (!score) return `${label} · ${filterLabel} · ${missingScore}`;
     const value = formatScore(score.value, $i18n.dateLocale);
     return $i18n.models.scores.title(label, value, !score.measured);
   }
 
-  // "Whisper · 466 MB · 99 idiomas · dicionário ✓" — the facts the scores do not carry.
+  // "Whisper · 466 MB · 100 idiomas · dicionário ✓" — the facts the scores do not carry.
   function metaLine(model: WhisperModel): string {
     const engine = ENGINE_NAMES[model.engine];
-    const languages = $i18n.models.languagesPill(model.languages?.length ?? WHISPER_LANGUAGE_COUNT);
+    const languages = $i18n.models.languagesPill(model.languages.length);
     const dictionary = model.supportsBias
       ? $i18n.models.dictionaryBias
       : $i18n.models.dictionaryAfter;
@@ -124,6 +125,7 @@
     ),
   );
   const filterLabel = $derived(filterOptions.find((o) => o.value === languageFilter)?.label ?? "");
+  const missingScore = $derived(languageFilter === "auto" ? $i18n.models.scores.chooseLanguage : $i18n.models.scores.unmeasured);
   // The selected model and a running download stay listed: hiding them would hide the
   // reason dictation fails, or the cancel button.
   const visibleModels = $derived(
@@ -222,7 +224,7 @@
     try {
       const channel = new Channel<DownloadProgress>();
       channel.onmessage = (p) => (progress = Math.round(p.percent));
-      await downloadWhisperModel(id, channel);
+      await downloadWhisperModel(id, channel, languageFilter);
       await loadModels();
       await refreshWarmStatus();
       await refreshActiveModel();
@@ -303,11 +305,9 @@
   }
 </script>
 
-{#snippet scoreTile(short: string, full: string, score: Score)}
+{#snippet scoreTile(short: string, full: string, score: Score | null)}
   <span
-    class="inline-flex h-[46px] w-[72px] flex-col items-center justify-center rounded-card border-2 border-charcoal leading-tight {BAND_FILL[
-      scoreBand(score.value)
-    ]}"
+    class="inline-flex h-[46px] w-[72px] flex-col items-center justify-center rounded-card border-2 border-charcoal leading-tight {score ? BAND_FILL[scoreBand(score.value)] : "bg-white"}"
     role="img"
     title={scoreTitle(full, score)}
     aria-label={scoreTitle(full, score)}
@@ -330,6 +330,9 @@
     <p class="mt-2 text-body text-ink-soft">
       {$i18n.models.activeModel(activeModelLabel())}
     </p>
+    {#if models.some((m) => m.missingPacks[$dictationLanguage])}
+      <p class="mt-2 text-body text-ink-soft">{$i18n.dictation.packHint}</p>
+    {/if}
     {#if blockedLanguage}
       <p class="mt-2 text-body text-danger">⚠ {$i18n.models.languageWarning(blockedLanguage)}</p>
     {/if}
@@ -349,7 +352,7 @@
       {#each visibleModels as model (model.id)}
         {@const expanded = expandedModel === model.id}
         {@const active = activeModel === model.id}
-        {@const scores = modelScores(model, runsOnGpu(model))}
+        {@const scores = modelScores(model, runsOnGpu(model), languageFilter)}
         <li
           class="group relative grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-4 rounded-card border-2 px-4 py-3
                  {active ? 'border-spring-mid bg-spring-light' : 'border-charcoal bg-canvas'}"
@@ -384,15 +387,22 @@
               </svg>
             </button>
             <span class="text-body text-ink-soft">{metaLine(model)}</span>
+            {#if scores?.evidence}
+              <span class="text-caption text-ink-soft">{filterLabel} · {scores.evidence.corpus} · {scores.evidence.metric} {scores.evidence.rate.toLocaleString($i18n.dateLocale)}%</span>
+            {:else if languageSupported(model, languageFilter)}
+              <span class="text-caption text-ink-soft">{missingScore}</span>
+            {:else}
+              <span class="text-caption text-danger">{$i18n.models.details.unsupported(filterLabel)}</span>
+            {/if}
             <div class="relative z-10 mt-1 flex w-fit flex-wrap items-center gap-2">
-              {#if model.downloaded}
+              {#if model.downloaded && downloading !== model.id && !model.missingPacks[languageFilter]}
                 {#if active}
                   <Pill tone="success">{$i18n.generic.selected}</Pill>
                 {:else}
                   <Button
                     variant="secondary"
                     size="sm"
-                    disabled={downloading !== null || deletingModel !== null}
+                    disabled={downloading !== null || deletingModel !== null || !!model.missingPacks[$dictationLanguage]}
                     onclick={() => selectModel(model.id)}
                   >
                     {$i18n.generic.select}
@@ -425,7 +435,7 @@
                   disabled={downloading !== null}
                   onclick={() => download(model.id)}
                 >
-                  {$i18n.generic.download}
+                  {$i18n.generic.download}{#if model.missingPacks[languageFilter]} · {filterLabel} (+{model.missingPacks[languageFilter]} MB){/if}
                 </Button>
               {/if}
             </div>
@@ -449,9 +459,7 @@
               )}
             </div>
             <span
-              class="flex h-16 w-16 items-center justify-center rounded-full border-2 border-charcoal font-display text-[19px] {BAND_FILL[
-                scoreBand(scores.overall.value)
-              ]}"
+              class="flex h-16 w-16 items-center justify-center rounded-full border-2 border-charcoal font-display text-[19px] {scores.overall ? BAND_FILL[scoreBand(scores.overall.value)] : "bg-white"}"
               role="img"
               title={scoreTitle($i18n.models.scores.overall, scores.overall)}
               aria-label={scoreTitle($i18n.models.scores.overall, scores.overall)}

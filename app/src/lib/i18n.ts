@@ -1,5 +1,5 @@
 import { derived, writable } from "svelte/store";
-import type { DefaultLanguage, UiLanguagePreference } from "./settings";
+import { type UiLanguagePreference, languageCodes } from "./settings";
 
 export type UiLocale = Exclude<UiLanguagePreference, "system">;
 
@@ -186,6 +186,8 @@ const en = {
     startMinimized: "Start minimized",
     dictationSounds: "Dictation sounds",
     copyToClipboard: "Also copy to clipboard",
+    packHint:
+      "Choose a language in Models to download its TinyASR pack. Automatic detects English, Spanish, Italian and Portuguese.",
     languageLimited: (model: string, count: number) =>
       `${model} understands ${count} languages; the others are turned off while it is the active model.`,
     languageUnsupported: (model: string) =>
@@ -234,6 +236,8 @@ const en = {
     dictionaryAfter: "dictionary after transcription",
     scores: {
       precision: "Accuracy",
+      chooseLanguage: "Select a language to see accuracy",
+      unmeasured: "No benchmark for this language",
       precisionShort: "accuracy",
       speedGpu: "Speed on this PC (graphics card)",
       speedCpu: "Speed on this PC (processor)",
@@ -487,6 +491,8 @@ const pt: Messages = {
     startMinimized: "Iniciar minimizado",
     dictationSounds: "Sons de ditado",
     copyToClipboard: "Copiar também para a área de transferência",
+    packHint:
+      "Escolha o idioma em Modelos para baixar o pacote do TinyASR. O modo automático detecta português, inglês, espanhol e italiano.",
     languageLimited: (model: string, count: number) =>
       `O ${model} entende ${count} idiomas; os outros ficam desativados enquanto ele for o modelo ativo.`,
     languageUnsupported: (model: string) =>
@@ -536,6 +542,8 @@ const pt: Messages = {
     dictionaryAfter: "dicionário só depois",
     scores: {
       precision: "Precisão",
+      chooseLanguage: "Escolha um idioma para ver a precisão",
+      unmeasured: "Sem medição para este idioma",
       precisionShort: "precisão",
       speedGpu: "Velocidade neste PC (placa de vídeo)",
       speedCpu: "Velocidade neste PC (processador)",
@@ -793,6 +801,8 @@ const es: Messages = {
     startMinimized: "Iniciar minimizado",
     dictationSounds: "Sonidos de dictado",
     copyToClipboard: "Copiar también al portapapeles",
+    packHint:
+      "Elige el idioma en Modelos para descargar su paquete de TinyASR. La detección automática incluye español, inglés, italiano y portugués.",
     languageLimited: (model: string, count: number) =>
       `${model} entiende ${count} idiomas; los demás quedan desactivados mientras sea el modelo activo.`,
     languageUnsupported: (model: string) =>
@@ -844,6 +854,8 @@ const es: Messages = {
     dictionaryAfter: "diccionario solo después",
     scores: {
       precision: "Precisión",
+      chooseLanguage: "Elige un idioma para ver la precisión",
+      unmeasured: "Sin medición para este idioma",
       precisionShort: "precisión",
       speedGpu: "Velocidad en este PC (tarjeta gráfica)",
       speedCpu: "Velocidad en este PC (procesador)",
@@ -1102,6 +1114,8 @@ const fr: Messages = {
     startMinimized: "Démarrer en mode réduit",
     dictationSounds: "Sons de dictée",
     copyToClipboard: "Copier aussi dans le presse-papiers",
+    packHint:
+      "Choisissez la langue dans Modèles pour télécharger le pack TinyASR. Détection automatique en anglais, espagnol, italien et portugais.",
     languageLimited: (model: string, count: number) =>
       `${model} comprend ${count} langues ; les autres sont désactivées tant qu'il est le modèle actif.`,
     languageUnsupported: (model: string) =>
@@ -1153,6 +1167,8 @@ const fr: Messages = {
     dictionaryAfter: "dictionnaire après coup",
     scores: {
       precision: "Précision",
+      chooseLanguage: "Choisissez une langue pour voir la précision",
+      unmeasured: "Aucune mesure pour cette langue",
       precisionShort: "précision",
       speedGpu: "Vitesse sur ce PC (carte graphique)",
       speedCpu: "Vitesse sur ce PC (processeur)",
@@ -1409,6 +1425,8 @@ const de: Messages = {
     startMinimized: "Minimiert starten",
     dictationSounds: "Diktattöne",
     copyToClipboard: "Auch in die Zwischenablage kopieren",
+    packHint:
+      "Unter Modelle die Sprache für das TinyASR-Paket wählen. Automatisch erkannt werden Englisch, Spanisch, Italienisch und Portugiesisch.",
     languageLimited: (model: string, count: number) =>
       `${model} versteht ${count} Sprachen; die anderen sind deaktiviert, solange es das aktive Modell ist.`,
     languageUnsupported: (model: string) =>
@@ -1466,6 +1484,8 @@ const de: Messages = {
     dictionaryAfter: "Wörterbuch erst danach",
     scores: {
       precision: "Präzision",
+      chooseLanguage: "Sprache für die Genauigkeit auswählen",
+      unmeasured: "Keine Messung für diese Sprache",
       precisionShort: "Präzision",
       speedGpu: "Tempo auf diesem PC (Grafikkarte)",
       speedCpu: "Tempo auf diesem PC (Prozessor)",
@@ -1714,6 +1734,8 @@ const it: Messages = {
     startMinimized: "Avvia ridotto a icona",
     dictationSounds: "Suoni di dettatura",
     copyToClipboard: "Copia anche negli appunti",
+    packHint:
+      "Scegli la lingua in Modelli per scaricare il pacchetto TinyASR. Rilevamento automatico per italiano, inglese, spagnolo e portoghese.",
     languageLimited: (model: string, count: number) =>
       `${model} capisce ${count} lingue; le altre restano disattivate finché è il modello attivo.`,
     languageUnsupported: (model: string) =>
@@ -1770,6 +1792,8 @@ const it: Messages = {
     dictionaryAfter: "dizionario solo dopo",
     scores: {
       precision: "Precisione",
+      chooseLanguage: "Scegli una lingua per vedere la precisione",
+      unmeasured: "Nessuna misura per questa lingua",
       precisionShort: "precisione",
       speedGpu: "Velocità su questo PC (scheda video)",
       speedCpu: "Velocità su questo PC (processore)",
@@ -2017,6 +2041,8 @@ const ja: Messages = {
     startMinimized: "最小化して起動",
     dictationSounds: "音声入力の効果音",
     copyToClipboard: "クリップボードにもコピー",
+    packHint:
+      "モデルで言語を選択し、TinyASR パックをダウンロードしてください。自動検出は英語、スペイン語、イタリア語、ポルトガル語に対応します。",
     languageLimited: (model: string, count: number) =>
       `${model} は ${count} 言語に対応しています。このモデルを使っている間、ほかの言語は選べません。`,
     languageUnsupported: (model: string) =>
@@ -2064,6 +2090,8 @@ const ja: Messages = {
     dictionaryAfter: "辞書は後から修正のみ",
     scores: {
       precision: "精度",
+      chooseLanguage: "言語を選択すると精度が表示されます",
+      unmeasured: "この言語の測定値はありません",
       precisionShort: "精度",
       speedGpu: "このPCでの速度（グラフィックボード）",
       speedCpu: "このPCでの速度（プロセッサー）",
@@ -2310,6 +2338,8 @@ const zh: Messages = {
     startMinimized: "启动时最小化",
     dictationSounds: "听写提示音",
     copyToClipboard: "同时复制到剪贴板",
+    packHint:
+      "请在模型中选择语言并下载 TinyASR 语言包。自动检测仅支持英语、西班牙语、意大利语和葡萄牙语。",
     languageLimited: (model: string, count: number) =>
       `${model} 支持 ${count} 种语言；作为当前模型时，其他语言不可选。`,
     languageUnsupported: (model: string) =>
@@ -2356,6 +2386,8 @@ const zh: Messages = {
     dictionaryAfter: "词典仅事后修正",
     scores: {
       precision: "精度",
+      chooseLanguage: "选择语言以查看准确度",
+      unmeasured: "此语言暂无测试结果",
       precisionShort: "精度",
       speedGpu: "本机速度（显卡）",
       speedCpu: "本机速度（处理器）",
@@ -2510,27 +2542,21 @@ export function uiLanguageOptions(messages: Messages) {
   ];
 }
 
+const displayNames = new Map<string, Intl.DisplayNames>();
+
+export function languageName(messages: Messages, code: string) {
+  const names =
+    displayNames.get(messages.dateLocale) ??
+    new Intl.DisplayNames([messages.dateLocale], { type: "language" });
+  displayNames.set(messages.dateLocale, names);
+  const label = names.of(code === "jw" ? "jv" : code === "no" ? "nb" : code) ?? code;
+  return label.charAt(0).toLocaleUpperCase(messages.dateLocale) + label.slice(1);
+}
+
 export function dictationLanguageOptions(messages: Messages) {
-  return [
-    { value: "auto", label: messages.dictationLanguage.auto },
-    { value: "pt", label: messages.dictationLanguage.pt },
-    { value: "en", label: messages.dictationLanguage.en },
-    { value: "es", label: messages.dictationLanguage.es },
-    { value: "fr", label: messages.dictationLanguage.fr },
-    { value: "de", label: messages.dictationLanguage.de },
-    { value: "it", label: messages.dictationLanguage.it },
-    { value: "nl", label: messages.dictationLanguage.nl },
-    { value: "pl", label: messages.dictationLanguage.pl },
-    { value: "ru", label: messages.dictationLanguage.ru },
-    { value: "uk", label: messages.dictationLanguage.uk },
-    { value: "tr", label: messages.dictationLanguage.tr },
-    { value: "ar", label: messages.dictationLanguage.ar },
-    { value: "hi", label: messages.dictationLanguage.hi },
-    { value: "id", label: messages.dictationLanguage.id },
-    { value: "ja", label: messages.dictationLanguage.ja },
-    { value: "ko", label: messages.dictationLanguage.ko },
-    { value: "zh", label: messages.dictationLanguage.zh },
-  ] satisfies { value: DefaultLanguage; label: string }[];
+  const options = languageCodes.map((value) => ({ value, label: languageName(messages, value) }));
+  options.sort((a, b) => a.label.localeCompare(b.label, messages.dateLocale));
+  return [{ value: "auto" as const, label: messages.dictationLanguage.auto }, ...options];
 }
 
 export function perAppLanguageOptions(messages: Messages) {

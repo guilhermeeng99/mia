@@ -12,8 +12,8 @@ export interface WhisperModel {
   recommended: boolean;
   /** Which engine runs it. */
   engine: SttEngine;
-  /** Dictation languages it understands; `null` means any Whisper language. */
-  languages: string[] | null;
+  languages: string[];
+  missingPacks: Partial<Record<string, number>>;
   /** Whether the dictionary bias reaches recognition (Whisper and TinyASR). */
   supportsBias: boolean;
 }
@@ -52,8 +52,9 @@ export function listWhisperModels(): Promise<WhisperModel[]> {
 export function downloadWhisperModel(
   model: string,
   onProgress: Channel<DownloadProgress>,
+  language?: string,
 ): Promise<string> {
-  return invoke<string>("download_whisper_model", { model, onProgress });
+  return invoke<string>("download_whisper_model", { model, onProgress, language });
 }
 
 /** Cancel an in-flight Whisper model download. */

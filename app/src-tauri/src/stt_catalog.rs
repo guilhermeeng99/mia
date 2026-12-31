@@ -200,15 +200,30 @@ pub const MODELS: &[ModelDef] = &[
     },
 ];
 
-/// The languages of the two TinyASR packs MIA installs (`tinyasr_engine::Pack`).
-pub const TINYASR_LANGUAGES: &[&str] = &["en", "es", "it", "pt", "ru", "uk"];
+/// The base pair plus explicitly downloadable packs (script aliases collapsed).
+pub const TINYASR_LANGUAGES: &[&str] = &[
+    "af", "am", "ar", "as", "az", "ba", "be", "bg", "bn", "bs", "ckb", "cs", "da", "de", "el",
+    "en", "es", "et", "fa", "fi", "fr", "gu", "he", "hi", "hr", "hu", "hy", "id", "is", "it", "ja",
+    "ka", "kk", "km", "kmr", "kn", "ko", "ky", "lo", "lt", "lv", "mk", "ml", "mn", "mr", "ms",
+    "my", "nl", "nn", "no", "or", "pa", "pl", "pt", "ro", "ru", "si", "sk", "sl", "sq", "sr", "sv",
+    "ta", "te", "tg", "th", "tk", "tr", "tt", "uk", "ur", "uz", "vi", "yue", "zh",
+];
+/// Turbo generation_config.lang_to_id, including Cantonese at index 99.
+pub const WHISPER_LANGUAGES: &[&str] = &[
+    "af", "am", "ar", "as", "az", "ba", "be", "bg", "bn", "bo", "br", "bs", "ca", "cs", "cy", "da",
+    "de", "el", "en", "es", "et", "eu", "fa", "fi", "fo", "fr", "gl", "gu", "ha", "haw", "he",
+    "hi", "hr", "ht", "hu", "hy", "id", "is", "it", "ja", "jw", "ka", "kk", "km", "kn", "ko", "la",
+    "lb", "ln", "lo", "lt", "lv", "mg", "mi", "mk", "ml", "mn", "mr", "ms", "mt", "my", "ne", "nl",
+    "nn", "no", "oc", "pa", "pl", "ps", "pt", "ro", "ru", "sa", "sd", "si", "sk", "sl", "sn", "so",
+    "sq", "sr", "su", "sv", "sw", "ta", "te", "tg", "th", "tk", "tl", "tr", "tt", "uk", "ur", "uz",
+    "vi", "yi", "yo", "yue", "zh",
+];
 
 /// The 14 languages Cohere Transcribe 2 was trained on (model card). Any other
 /// code makes CrispASR return an empty transcript with HTTP 200 — no error — so
 /// MIA refuses it before the request instead of silently typing nothing.
-pub const COHERE_LANGUAGES: &[&str] = &[
-    "ar", "de", "el", "en", "es", "fr", "it", "ja", "ko", "nl", "pl", "pt", "vi", "zh",
-];
+pub const COHERE_LANGUAGES: &[&str] =
+    &["ar", "de", "el", "en", "es", "fr", "it", "ja", "ko", "nl", "pl", "pt", "vi", "zh"];
 
 /// The registry entry for `id`, or `None` for an unknown id.
 pub fn model_def(id: &str) -> Option<&'static ModelDef> {
@@ -230,12 +245,12 @@ fn offered_on(family: ModelFamily, crisp_supported: bool) -> bool {
     family != ModelFamily::Cohere || crisp_supported
 }
 
-/// Dictation languages a family understands; `None` = any Whisper language (~99).
-pub fn supported_languages(family: ModelFamily) -> Option<&'static [&'static str]> {
+/// Explicit language allowlist for each backend.
+pub fn supported_languages(family: ModelFamily) -> &'static [&'static str] {
     match family {
-        ModelFamily::Whisper => None,
-        ModelFamily::Cohere => Some(COHERE_LANGUAGES),
-        ModelFamily::TinyAsr => Some(TINYASR_LANGUAGES),
+        ModelFamily::Whisper => WHISPER_LANGUAGES,
+        ModelFamily::Cohere => COHERE_LANGUAGES,
+        ModelFamily::TinyAsr => TINYASR_LANGUAGES,
     }
 }
 
@@ -260,13 +275,15 @@ pub fn model_supports_bias(id: &str) -> bool {
     }
 }
 
-/// Validate the dictation language for a family: Whisper takes any code; the others
-/// take `None` (detection) or one of their `supported_languages`.
-pub fn checked_language(family: ModelFamily, language: Option<&str>) -> Result<Option<&str>, String> {
-    let (Some(list), Some(code)) = (supported_languages(family), language) else {
+/// Detection or one code supported by the selected recognizer.
+pub fn checked_language(
+    family: ModelFamily,
+    language: Option<&str>,
+) -> Result<Option<&str>, String> {
+    let Some(code) = language else {
         return Ok(language);
     };
-    if list.contains(&code) {
+    if supported_languages(family).contains(&code) {
         Ok(Some(code))
     } else {
         Err(format!(
@@ -364,8 +381,8 @@ mod tests {
     fn tinyasr_refuses_other_languages_by_its_own_name() {
         assert_eq!(checked_language(ModelFamily::TinyAsr, Some("uk")), Ok(Some("uk")));
         assert_eq!(checked_language(ModelFamily::TinyAsr, None), Ok(None));
-        let err = checked_language(ModelFamily::TinyAsr, Some("fr")).unwrap_err();
-        assert!(err.contains("TinyASR") && err.contains("fr") && !err.contains("Cohere"), "{err}");
+        let err = checked_language(ModelFamily::TinyAsr, Some("zz")).unwrap_err();
+        assert!(err.contains("TinyASR") && err.contains("zz") && !err.contains("Cohere"), "{err}");
     }
 
     #[test]
@@ -394,7 +411,8 @@ mod tests {
         assert_eq!(checked_language(ModelFamily::Cohere, None), Ok(None));
         let err = checked_language(ModelFamily::Cohere, Some("ru")).unwrap_err();
         assert!(err.contains("ru"), "{err}");
-        // Whisper keeps taking any code.
+        assert_eq!(WHISPER_LANGUAGES.len(), 100);
+        assert!(checked_language(ModelFamily::Whisper, Some("ckb")).is_err());
         assert_eq!(checked_language(ModelFamily::Whisper, Some("ru")), Ok(Some("ru")));
         assert_eq!(COHERE_LANGUAGES.len(), 14);
     }
